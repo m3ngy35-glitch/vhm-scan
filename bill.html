@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f7">
 <title>VHM Bill Check</title>
-<!-- VHM Bill Check 0.3 (3 Dec 2026; 0.3 = hooks for the Android app: billAct, billFull, needName, ?mode=onepass, strip): checks the PokPok BILL while staff make it on the SUNMI, before Pay.
+<!-- VHM Bill Check 0.4 (3 Dec 2026; 0.3 = hooks for the Android app: billAct, billFull, needName, ?mode=onepass, strip;
+     0.4 = carry-over: items scanned before their ORDER label are held, then counted when the label comes): checks the PokPok BILL while staff make it on the SUNMI, before Pay.
      Separate from Scan Verify (index.html), which is not changed. It gets the same scans as PokPok: the SUNMI scanner types each
      code into PokPok and broadcasts it; the Bill Check app passes each code to billScan(code). In a browser, type or scan into the box.
      1. The order label starts a bill (best: tap PokPok's Note first, so the scanner types the number there).
@@ -456,6 +457,28 @@ let ONLINE = {};                         // order -> {at, staff} from bill shift
 let sending = null, pushing = false, shiftErr = '';
 const saveShift = () => { LB.set('shift', SHIFT); LB.set('closed', CLOSED); LB.set('out', OUT); LB.set('sent', SENT); };
 SENT = SENT.filter(x => (x.d || '') >= V.dayShift(V.today(), -3)); saveShift();
+/* ---------- carry-over (0.4, 3 Dec 2026): items scanned before their ORDER label ----------
+ * Staff forget the Vrich order label. PokPok already has the item, so scanning it again after the label would bill it twice.
+ * An item scanned with NO bill open, or after the bill on screen is COMPLETE (it can't fit that bill), is kept in HOLD
+ * (vhm2_bill_hold, so a reload keeps it) and replayed through onItem when the next ORDER label starts a bill.
+ * HOLD is dropped when the shift is submitted, when the next label can't start a bill, and after 10 minutes (with a note).
+ * The bill on screen is NOT finished and the item doesn't fit: as before (red + 🗑), it may really be a wrong item.
+ * Scan Verify doesn't replay: in one pass it never counted the held items, so the bill waits for it as usual. */
+const HOLD_MS = window.__TEST_HOLD_MS || 10 * 60000;
+let HOLD = LB.get('hold', []);          // [{code, label, t, ms, after}] after = the complete bill that was on screen ('' = none)
+let HOLDNOTE = '';                       // added to the next message (held scans dropped after 10 minutes)
+let NOBILL = '';                         // the last label could not start a bill: item scans are not held until the next label
+let REPLAY = false;                      // onItem is replaying HOLD: its red cards are full cards (Scan Verify didn't see these)
+const saveHold = () => LB.set('hold', HOLD);
+function holdExpire() {
+  const n = HOLD.length, now = Date.now(); HOLD = HOLD.filter(h => now - (h.ms || 0) < HOLD_MS);
+  if (HOLD.length === n) return 0;
+  saveHold(); HOLDNOTE = `${n - HOLD.length} item scan(s) waited more than ${Math.round(HOLD_MS / 60000)} minutes for an ORDER label and were dropped: check that bill by eye.`;
+  return n - HOLD.length;
+}
+function holdDrop(why) { if (!HOLD.length) return ''; const n = HOLD.length; HOLD = []; saveHold(); return `${n} item(s) scanned before the label ${why}.`; }
+const holdHTML = () => !HOLD.length ? '' : `<div style="margin-top:10px;padding:10px;border-radius:12px;background:#fee2e2;color:#991b1b"><b>⏸ Waiting for the ORDER label · ${HOLD.length} item(s)</b> · don't scan them again<br>` +
+  HOLD.map(h => `${esc(hhmm(h.t))} <b>${esc(h.label || h.code)}</b> <span class="mut">(${esc(h.code)})</span>`).join('<br>') + '</div>';
 const capOf = B => i => (B.sv && B.sv.packed ? B.sv.packed[i] : B.o.items[i].qty);
 const liveExtras = B => B.extras.filter(x => !x.del);
 const missing = B => B.o.items.map((it, i) => ({ it, n: B.cap(i) - B.billed[i] })).filter(x => x.n > 0);
@@ -475,6 +498,7 @@ function setAct(btns) { ACTS = btns || []; const a = $('act'); a.className = ACT
 let LAST = {}, SEQ = 0;            // SEQ: +1 for every new message, so the app pops a card only for a new one
 function setStatus(cls, big, small, extra) {
   SEQ++;
+  if (HOLDNOTE && !/…$/.test(big)) { small = (small ? small + '<br>' : '') + '⚠ ' + esc(HOLDNOTE); HOLDNOTE = ''; }   // not on a passing "Checking…" message
   const s = $('status'); s.className = cls; s.innerHTML = esc(big) + (small ? '<small>' + small + '</small>' : '');
   LAST = Object.assign({ cls, big, small: s.querySelector('small') ? s.querySelector('small').innerText : '', order: cur ? cur.id : '' }, extra || {});
   emit();
@@ -483,7 +507,7 @@ function setStatus(cls, big, small, extra) {
 function emit() {
   const B = cur, st = Object.assign({ cls: '', big: '', small: '' }, LAST, B ? { order: B.id, fb: B.o.fb || B.o.user || '', got: B.billed.reduce((a, n) => a + n, 0), total: B.o.items.reduce((a, it, i) => a + B.cap(i), 0), extras: liveExtras(B).length, pokTotal: pokTotal(B).t, done: isDone(B) } : {});
   st.acts = ACTS.map(a => a.id || a.t.replace(/<[^>]+>/g, ''));
-  st.banner = BANNER; st.shift = { n: SHIFT.bills.length, closed: CLOSED.length, waiting: OUT.length };
+  st.banner = BANNER; st.shift = { n: SHIFT.bills.length, closed: CLOSED.length, waiting: OUT.length }; st.hold = HOLD.length;
   st.seq = SEQ; st.needName = !staffName(); st.mode = MODE; st.full = FULL; st.strip = MODE === 'onepass' && st.kind === 'item' && /bad|dup/.test(st.cls || '');
   if (B && B.svWait) st.svWait = true;
   try { if (window.VHBillApp && window.VHBillApp.state) window.VHBillApp.state(JSON.stringify(st)); } catch (e) {}
@@ -491,7 +515,7 @@ function emit() {
 
 function render() {
   const c = $('billcard');
-  if (!cur) { c.style.display = 'none'; renderShift(); return; }
+  if (!cur) { c.innerHTML = holdHTML(); c.style.display = HOLD.length ? 'block' : 'none'; renderShift(); return; }
   const B = cur, o = B.o, sv = B.sv || {};
   const svTxt = { complete: '<span class="flag g">Scan Verify: complete ✓</span>', short: '<span class="flag w">Scan Verify: shipped short</span>', open: '<span class="flag">Scan Verify: not finished</span>', none: '<span class="flag">Scan Verify: not scanned</span>', unknown: '<span class="flag w">Scan Verify: can\'t check (offline)</span>' }[sv.state] || '';
   let h = `<h2>Bill · វិក្កយបត្រ</h2><div style="font-size:20px;font-weight:700">#${esc(B.id)} <span class="mut" style="font-size:15px;font-weight:400">${esc(o.fb || o.user || '')}</span></div><div>${svTxt}${sv.staff ? ' <span class="mut">' + esc(sv.staff) + ' ' + esc(hhmm(sv.at)) + '</span>' : ''}</div>`;
@@ -507,6 +531,7 @@ function render() {
   h += `<div class="tot">${done ? 'PokPok bill should show' : 'So far'} 💲 ${money(pt.t)}${ex.length ? ' <span class="mut" style="font-size:14px;font-weight:400">after deleting ' + ex.length + ' extra</span>' : ''}</div>`;
   h += `<div class="mut">Vrich goods for what was packed: ${money(vt)}${pt.noP ? ` · ${pt.noP} piece(s) with NO PokPok price ($0)` : ''}${done && !pt.noP && !V.priceEq(pt.t, vt) ? ' · ⚠ not the same as Vrich' : ''}</div>`;
   const fl = Object.keys(B.flags); if (fl.length) h += '<div style="margin-top:6px">' + fl.map(f => `<span class="flag${/price/.test(f) && f !== 'noprice' ? ' w' : ''}">${esc(FLAG_TXT[f] || f)}</span>`).join('') + '</div>';
+  h += holdHTML();
   c.innerHTML = h; c.style.display = 'block';
   c.querySelectorAll('[data-del]').forEach(b => b.onclick = () => delExtra(+b.dataset.del));
   c.querySelectorAll('[data-minus]').forEach(b => b.onclick = () => minusOne(+b.dataset.minus));
@@ -540,6 +565,7 @@ function shBanner() {
 }
 $('shbanner').onclick = () => $('shiftcard').scrollIntoView({ behavior: 'smooth' });
 function shTick() {
+  if (holdExpire()) { render(); setStatus('warn', '⚠ Held scans dropped · no ORDER label came', '', { kind: 'hold' }); }
   const now = V.localNow(), end = shDeadline(SHIFT);
   if (now >= end) {
     if (cur && !isDone(cur)) { shBanner(); return; }          // let staff finish the bill on the screen first
@@ -589,7 +615,8 @@ async function submitShift() {
   if (cur) closeBill(cur, false);
   if (!SHIFT.bills.length) return;
   const S = SHIFT; S.to = V.localNow(); S.by = staffName(); OUT.push(S);
-  SHIFT = newShift(); saveShift(); render(); setStatus('', 'Shift submitted · new shift started', 'Ready · scan the next ORDER label');
+  const hd = holdDrop('were dropped with the shift'); NOBILL = '';
+  SHIFT = newShift(); saveShift(); render(); setStatus('', 'Shift submitted · new shift started', 'Ready · scan the next ORDER label' + (hd ? '<br>' + hd : ''));
   await pushShifts();
 }
 async function submitClosed(i) {
@@ -658,14 +685,76 @@ async function handle(code) {
   if (!code) return;
   setAct([]);
   await pokReady; if (CAT.busy) await CAT.busy;
+  if (holdExpire()) render();
   const isItem = pok.has(code) || PALT.has(code);
   if (!isItem && looksLikeOrder(code)) return onLabel(code);
+  if (isItem && !NOBILL && (!cur || (isDone(cur) && matchCode(cur, code).idx < 0))) return holdItem(code);   // carry-over (0.4)
+  if (!cur && NOBILL) { setStatus('bad', '✗ No bill open · #' + NOBILL + ' was not started', 'This item is not checked or counted.<br>Scan the next ORDER label for the next bill.'); return; }
   if (!cur) { setStatus('bad', '✗ Scan the ORDER label first · ស្កេនលេខ Order ជាមុន', 'Tap PokPok\'s Note, then scan the order label. Then scan the items.'); return; }
   return onItem(code);
 }
+// an item with no bill open, or after a complete bill: PokPok has it already, so keep it for the next ORDER label
+function holdItem(code) {
+  const info = pok.get(code) || (PALT.get(code) || [])[0] || null, label = info ? info.label : code, B = cur, after = B ? B.id : '';
+  const h = { code, label, t: V.localNow(), ms: Date.now(), after };
+  HOLD.push(h); saveHold(); render();
+  const name = `<b>${esc(label)}</b> <span style="opacity:.8">(${esc(code)})</span>`;
+  setStatus('bad', '✗ Forgot the ORDER label? · ភ្លេចស្កេនលេខ Order?',
+    `${name} is in PokPok but on no bill here${after ? ' (bill #' + esc(after) + ' was already complete)' : ''}.<br><b>Scan the ORDER label now. Don't scan the items again.</b> · កុំស្កេនទំនិញម្តងទៀត<br>${HOLD.length} item(s) waiting: they are checked when the label comes.` +
+    (after ? `<br>Scanned twice on #${esc(after)} by mistake? Delete it in PokPok, then tap 🗑.` : ''), { kind: 'hold' });
+  if (after) setAct([{ t: '🗑 Extra on #' + esc(after) + ': I deleted it in PokPok', id: 'deleted', f: () => holdWasExtra(B, h) }]);
+}
+// the held scan was really one too many on the complete bill: it goes on that bill as an extra, already deleted
+function holdWasExtra(B, h) {
+  const k = HOLD.indexOf(h); if (k < 0 || cur !== B) return;
+  HOLD.splice(k, 1); saveHold();
+  const m = matchCode(B, h.code), info = m.info || pok.get(h.code) || null, li = m.state === 'already' && m.line != null ? m.line : -1;
+  const packedLess = li >= 0 && B.cap(li) < B.o.items[li].qty;
+  B.extras.push({ code: h.code, label: h.label, price: info ? info.price : null, t: h.t, why: packedLess ? 'more than Scan Verify packed' : m.state === 'already' ? 'one too many' : 'not in this order', del: V.localNow() });
+  B.flags[packedLess ? 'more' : 'extra'] = 1; render();
+  setStatus('info', 'Removed from bill #' + B.id + ': ' + (h.label || h.code), `Bill #${esc(B.id)} is complete · PokPok total should be <b>💲 ${money(pokTotal(B).t)}</b>` + (HOLD.length ? `<br>${HOLD.length} item(s) still wait for the next ORDER label.` : ''));
+}
+// the next label started a bill: check each held scan against it, in order, then one message for all of them
+async function replayHold(B) {
+  const H = HOLD.splice(0); saveHold();
+  const probs = [], n0 = B.lines.filter(l => !l.del).length;
+  REPLAY = true;
+  try {
+    for (const h of H) {
+      if (cur !== B) break;
+      const seq = SEQ; await onItem(h.code);
+      if (SEQ !== seq && /bad|warn|dup/.test(LAST.cls || '')) probs.push({ cls: LAST.cls, big: LAST.big, label: h.label || h.code, code: h.code });
+    }
+  } finally { REPLAY = false; }
+  if (cur !== B) return;
+  render();
+  const counted = B.lines.filter(l => !l.del).length - n0;
+  const svNote = MODE === 'onepass' ? `<br>Scan Verify did not count them: check #${esc(B.id)} in Scan Verify, without scanning into PokPok again.` : '';
+  if (probs.length) {
+    const hard = probs.some(p => /bad|dup/.test(p.cls));
+    setStatus(hard ? 'bad' : 'warn', `${hard ? '✗' : '⚠'} ${probs.length} of ${H.length} held item(s) need a fix`,
+      probs.map(p => `${esc(p.big)}: <b>${esc(p.label)}</b> (${esc(p.code)})`).join('<br>') + (liveExtras(B).length ? '<br><b>Delete them in PokPok</b>, then tap 🗑.' : '') +
+      `<br>${counted} held item(s) counted on #${esc(B.id)} · still to bill: ${missTxt(B) || '—'}` + doneNote(B) + svNote, { kind: 'replay' });
+    actDelete(B);
+    return;
+  }
+  if (isDone(B)) { const p = billComplete(B); if (MODE !== 'onepass') await p; return; }
+  const got = B.billed.reduce((a, n) => a + n, 0), tot = B.o.items.reduce((a, x, i) => a + B.cap(i), 0);
+  setStatus('info', `✓ ${counted} held item(s) counted on #${B.id}`, `${got} of ${tot} on the bill · don't scan them again<br>Still to bill: ${missTxt(B) || '—'}` + svNote);
+}
+// one 🗑 button per extra left by the replay, one after another (the app shows a card with the button each time)
+function actDelete(B) {
+  const L = liveExtras(B); if (!L.length || cur !== B) return;
+  const x = L[0];
+  setAct([{ t: '🗑 I deleted ' + esc(x.label || x.code) + ' in PokPok', id: 'deleted', pri: true, f: () => {
+    delExtra(B.extras.indexOf(x));
+    if (cur === B && liveExtras(B).length) { setStatus('bad', '✗ Still to delete in PokPok · ' + liveExtras(B).length, liveExtras(B).map(y => '<b>' + esc(y.label || y.code) + '</b>').join(', '), { kind: 'replay' }); actDelete(B); }
+  } }]);
+}
 
 async function onLabel(oid) {
-  if (cur && cur.svCheck) await cur.svCheck;               // one pass: let the Scan Verify check of the finished bill end first
+  NOBILL = '';
+  if (cur && cur.svCheck) await cur.svCheck;              // one pass: let the Scan Verify check of the finished bill end first
   if (cur && cur.id !== oid && !isDone(cur) && MODE === 'onepass' && cur.sv && cur.sv.state !== 'short') {   // shipped short in Scan Verify meanwhile?
     const s = await svState(cur.o, cur.id);
     if (s.state === 'short') { cur.sv = s; render(); }
@@ -693,19 +782,28 @@ async function onLabel(oid) {
 async function startBill(oid, again) {
   setStatus('info', 'Checking order #' + oid + '…', '');
   const o = await getOrder(oid);
-  if (!o) { cur = null; render(); setStatus('bad', '✗ Not a Vrich order · រកមិនឃើញ Order', `#${esc(oid)} is not in the uploaded Vrich orders. Check the number, or ask the manager to upload today\'s orders.`); return; }
-  if (o.off) { cur = null; render(); setStatus('warn', '⚠ Offline · can\'t check #' + oid, 'The bill can\'t be checked now. Make it carefully.' + (o.err ? '<br>' + esc(o.err) : '')); return; }
-  if (o.st === 'c') { cur = null; render(); setStatus('stop', '⛔ ORDER CANCELLED · Order ត្រូវបានលុប', `#${esc(oid)} was cancelled in Vrich — <b>do not bill or send it</b>. Ask the manager.`); return; }
+  // the label can't start a bill: the items held before it are not counted (carry-over, 0.4)
+  const fail = () => { cur = null; NOBILL = oid; const d = holdDrop('are NOT counted: check them by eye'); render(); return d ? '<br>⚠ ' + d : ''; };
+  if (!o) { const d = fail(); setStatus('bad', '✗ Not a Vrich order · រកមិនឃើញ Order', `#${esc(oid)} is not in the uploaded Vrich orders. Check the number, or ask the manager to upload today\'s orders.` + d); return; }
+  if (o.off) { const d = fail(); setStatus('warn', '⚠ Offline · can\'t check #' + oid, 'The bill can\'t be checked now. Make it carefully.' + (o.err ? '<br>' + esc(o.err) : '') + d); return; }
+  if (o.st === 'c') { const d = fail(); setStatus('stop', '⛔ ORDER CANCELLED · Order ត្រូវបានលុប', `#${esc(oid)} was cancelled in Vrich — <b>do not bill or send it</b>. Ask the manager.` + d); return; }
   const p = billedBefore(oid);
   if (p && !again) {
+    NOBILL = oid;
     setStatus('bad', '✗ ALREADY BILLED · គិតលុយរួចហើយ', `#${esc(oid)} was billed ${esc(V.when(p.at).slice(5))}${p.staff ? ' by ' + esc(p.staff) : ''}${p.pcs != null ? ' (' + p.pcs + ' pcs, ' + money(p.total) + ')' : ''}. <b>Don't bill it again.</b>`);
-    setAct([{ t: 'Cancel', id: 'cancel', pri: true, f: () => setStatus('', 'Ready · scan the next ORDER label', '') }, { t: 'Bill it again (reason)', id: 'again', f: () => startBill(oid, true) }]);
+    setAct([{ t: 'Cancel', id: 'cancel', pri: true, f: () => { NOBILL = ''; const d = holdDrop('are NOT counted: check them by eye'); render(); setStatus('', 'Ready · scan the next ORDER label', d); } }, { t: 'Bill it again (reason)', id: 'again', f: () => startBill(oid, true) }]);
     return;
   }
+  NOBILL = '';
   const B = { id: oid, o, sv: null, billed: o.items.map(() => 0), lines: [], extras: [], flags: {}, start: V.localNow(), staff: staffName() };
   B.cap = capOf(B); if (again) B.flags.again = 1;
   B.sv = await svState(o, oid);
   cur = B; render();
+  billStartMsg(B);
+  if (HOLD.length && cur === B) await replayHold(B);
+}
+function billStartMsg(B) {
+  const o = B.o, oid = B.id;
   const n = o.items.reduce((a, it, i) => a + B.cap(i), 0);
   const head = `Bill #${oid} · ${o.fb || o.user || ''}`;
   if (B.sv.state === 'short') { setStatus('warn', '⚠ ' + head, `Scan Verify shipped it SHORT. Bill only what was packed: <b>${n} item(s)</b>.<br>Not packed: ` + o.items.map((it, i) => ({ it, k: it.qty - B.cap(i) })).filter(x => x.k > 0).map(x => lineTxt(x.it) + (x.k > 1 ? ' ×' + x.k : '')).join(' | ')); return; }
@@ -719,7 +817,7 @@ async function onItem(code) {
   B.scans = B.scans || []; B.scans.push(V.localNow().slice(11, 19) + '|' + code + '|' + m.state);
   const label = info ? info.label : code, price = info ? info.price : null;
   const name = `<b>${esc(label)}</b> <span style="opacity:.8">(${esc(code)})</span>`;
-  if (m.state === 'unknown') { setStatus('warn', '⚠ Label not in the PokPok list', `${name}<br>PokPok doesn't know this label, so it isn't on the bill. Check the item.`, { kind: 'item' }); return; }
+  if (m.state === 'unknown') { setStatus('warn', '⚠ Label not in the PokPok list', `${name}<br>PokPok doesn't know this label, so it isn't on the bill. Check the item.`, { kind: REPLAY ? 'replay' : 'item' }); return; }
   if (m.idx >= 0) {
     const it = B.o.items[m.idx];
     B.billed[m.idx]++; B.lines.push({ code, label, price, line: m.idx });
@@ -728,7 +826,7 @@ async function onItem(code) {
     if (PRICE_ON && want != null && !V.priceEq(price, want)) { B.flags.price = 1; render(); setStatus('warn', '⚠ PRICE · តម្លៃមិនត្រូវ', `${name}<br>PokPok <b>${money(price)}</b> · Vrich order <b>${money(want)}</b>. Type ${money(want)} on the bill, or ask the manager.` + doneNote(B)); return; }
     if (m.state === 'ambig') { B.flags.check = 1; render(); setStatus('warn', '⚠ Check size/colour · ពិនិត្យដោយភ្នែក', `${name} fits more than one line of this order — check it by eye.` + doneNote(B)); return; }
     render();
-    if (isDone(B)) { const p = billComplete(B); if (MODE !== 'onepass') return p; return; }
+    if (isDone(B)) { if (REPLAY) return; const p = billComplete(B); if (MODE !== 'onepass') return p; return; }   // replay: replayHold calls it once at the end
     const got = B.billed.reduce((a, n) => a + n, 0), tot = B.o.items.reduce((a, x, i) => a + B.cap(i), 0);
     setStatus('ok', '✓ ' + label, `${got} of ${tot} on the bill`);
     return;
@@ -739,17 +837,17 @@ async function onItem(code) {
     const li = m.line != null ? m.line : -1, it = li >= 0 ? B.o.items[li] : null, packedLess = it && B.cap(li) < it.qty;
     x.why = packedLess ? 'more than Scan Verify packed' : 'one too many'; B.flags[packedLess ? 'more' : 'extra'] = 1;
     B.extras.push(x); render();
-    setStatus('dup', packedLess ? '✗ MORE THAN PACKED' : '🔁 ONE TOO MANY · ស្កេនស្ទួន', `${name} — ${packedLess ? 'Scan Verify packed only ' + B.cap(li) : 'already on the bill ' + (it ? B.billed[li] + ' of ' + B.cap(li) : '')}.<br><b>Delete the extra in PokPok</b>, then tap the button.`, { kind: 'item' });
+    setStatus('dup', packedLess ? '✗ MORE THAN PACKED' : '🔁 ONE TOO MANY · ស្កេនស្ទួន', `${name} — ${packedLess ? 'Scan Verify packed only ' + B.cap(li) : 'already on the bill ' + (it ? B.billed[li] + ' of ' + B.cap(li) : '')}.<br><b>Delete the extra in PokPok</b>, then tap the button.`, { kind: REPLAY ? 'replay' : 'item' });
   } else if (m.state === 'wrongvariant') {
     const lines = (m.rel || []).map(i => lineTxt(B.o.items[i])).join(' | ');
     x.why = 'wrong colour/size'; B.flags.extra = 1; B.extras.push(x); render();
-    setStatus('bad', '✗ WRONG COLOUR/SIZE · ខុសពណ៌/ទំហំ', `${name}<br>The order has: ${lines}.<br><b>Delete it in PokPok</b> and scan the right one.`, { kind: 'item' });
+    setStatus('bad', '✗ WRONG COLOUR/SIZE · ខុសពណ៌/ទំហំ', `${name}<br>The order has: ${lines}.<br><b>Delete it in PokPok</b> and scan the right one.`, { kind: REPLAY ? 'replay' : 'item' });
   } else if (m.state === 'flagged') {
     x.why = 'check by eye: ' + (m.why || (info && info.flagWhy) || 'label conflict'); B.flags.check = 1; B.extras.push(x); render();
-    setStatus('warn', '⚠ CHECK BY EYE · ពិនិត្យដោយភ្នែក', `${name}<br>${esc(m.why || (info && info.flagWhy) || '')}. It is not counted — compare with the order. If it is wrong, delete it in PokPok.<br>Still to bill: ${missTxt(B) || '—'}`, { kind: 'item' });
+    setStatus('warn', '⚠ CHECK BY EYE · ពិនិត្យដោយភ្នែក', `${name}<br>${esc(m.why || (info && info.flagWhy) || '')}. It is not counted — compare with the order. If it is wrong, delete it in PokPok.<br>Still to bill: ${missTxt(B) || '—'}`, { kind: REPLAY ? 'replay' : 'item' });
   } else {
     x.why = 'not in this order'; B.flags.extra = 1; B.extras.push(x); render();
-    setStatus('bad', '✗ NOT IN THIS ORDER · មិនមែនក្នុង Order', `${name}<br><b>Delete it in PokPok.</b><br>Still to bill: ${missTxt(B) || '—'}`, { kind: 'item' });
+    setStatus('bad', '✗ NOT IN THIS ORDER · មិនមែនក្នុង Order', `${name}<br><b>Delete it in PokPok.</b><br>Still to bill: ${missTxt(B) || '—'}`, { kind: REPLAY ? 'replay' : 'item' });
   }
   setAct([{ t: '🗑 I deleted it in PokPok', id: 'deleted', pri: true, f: () => delExtra(B.extras.length - 1) }]);
 }
@@ -801,7 +899,9 @@ async function billComplete(B) {
 $('scanbox').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const v = $('scanbox').value; $('scanbox').value = ''; window.billScan(v); } });
 $('scango').onclick = () => { const v = $('scanbox').value; $('scanbox').value = ''; window.billScan(v); $('scanbox').focus(); };
 $('staff').value = LB.get('staff', ''); $('staff').onchange = () => LB.set('staff', staffName());
-render(); catInit();
+const dropped = holdExpire(); render(); catInit();
+if (dropped) setStatus('warn', '⚠ Held scans dropped · no ORDER label came', '', { kind: 'hold' });
+else if (HOLD.length) setStatus('bad', '✗ Forgot the ORDER label? · ភ្លេចស្កេនលេខ Order?', `${HOLD.length} item(s) scanned before the label wait for it.<br><b>Scan the ORDER label now. Don't scan the items again.</b> · កុំស្កេនទំនិញម្តងទៀត`, { kind: 'hold' });
 authReady.then(ok => { if (ok) { loadOnlineBilled(); pushShifts(); } });
 setInterval(() => { shTick(); if (OUT.length) pushShifts(); }, 20000);
 window.submitShift = submitShift;
