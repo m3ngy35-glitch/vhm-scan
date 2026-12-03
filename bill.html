@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f7">
 <title>VHM Bill Check</title>
-<!-- VHM Bill Check 0.1 (3 Dec 2026): checks the PokPok BILL while staff make it on the SUNMI, before Pay.
+<!-- VHM Bill Check 0.3 (3 Dec 2026; 0.3 = hooks for the Android app: billAct, billFull, needName, ?mode=onepass, strip): checks the PokPok BILL while staff make it on the SUNMI, before Pay.
      Separate from Scan Verify (index.html), which is not changed. It gets the same scans as PokPok: the SUNMI scanner types each
      code into PokPok and broadcasts it; the Bill Check app passes each code to billScan(code). In a browser, type or scan into the box.
      1. The order label starts a bill (best: tap PokPok's Note first, so the scanner types the number there).
@@ -44,6 +44,7 @@ main{max-width:760px;margin:0 auto;padding:12px}
 .pwm{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.pwm .b{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}.pwm h3{margin:0 0 8px}.pwm .yn{display:flex;gap:8px;margin-top:14px}.pwm .yn button{flex:1;min-height:52px}
 .sendbar{position:fixed;left:0;right:0;bottom:0;background:#111827;color:#fff;padding:12px 14px calc(env(safe-area-inset-bottom) + 12px);z-index:40}.sendbar .r{display:flex;gap:10px;align-items:center;justify-content:space-between}.sendbar .bar{height:6px;background:#374151;border-radius:3px;margin-top:8px;overflow:hidden}.sendbar .bar i{display:block;height:100%;width:100%;background:#22c55e}.sendbar button{background:#fff;color:#111;min-height:44px}
 #act{display:none;gap:8px;margin-top:8px}#act.on{display:flex}#act button{flex:1;min-height:52px}
+#appnote{display:none;padding:10px 12px;border-radius:12px;background:#e0e7ff;color:#3730a3;font-weight:700;text-align:center}body.app .scanrow{display:none}body.app #appnote{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px;overflow-wrap:anywhere}
 .card h2{margin:0 0 8px;font-size:13px;letter-spacing:.04em;color:var(--mut);font-weight:700;text-transform:uppercase}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:400;font-size:12px}
@@ -57,6 +58,7 @@ td.n{text-align:right;white-space:nowrap}th,td.nw{white-space:nowrap}tr.full td{
 <main>
   <div id="catchip" class="chip warn">📦 Catalog: loading…</div>
   <div id="shbanner" class="banner"></div>
+  <div id="appnote">✕ Close this page to scan into PokPok · បិទទំព័រនេះ ដើម្បីស្កេនចូល PokPok</div>
   <div class="scanrow"><input id="scanbox" placeholder="Scan · ស្កេន" autocomplete="off" inputmode="none"><button id="scango" class="pri">OK</button></div>
   <div id="status">Ready · scan the ORDER label into PokPok's Note<small>រង់ចាំ · ស្កេនលេខ Order ជាមុន</small></div>
   <div id="act"></div>
@@ -434,6 +436,16 @@ let cur = null;               // { id, o, sv, billed[], extras[], scans[], flags
  * 18:30 reminder banner; at 19:00 the shift is closed (once the bill on screen is finished) and kept here; a closed shift
  * is sent with 🔒 Submit closed shift, marked late. A send that fails stays here and is tried again. */
 const SHIFT_END = '19:00', REMIND_MIN = 30, SEND_SEC = window.__TEST_SEND_SEC || 10;
+/* Android app (VHM Bill Check, 0.3): bill.html?app=1&mode=onepass|twopass
+ * onepass = the vh-print Scan Verify helper is on, so one scan of each item fills PokPok, Scan Verify and this page at once:
+ *   no Scan Verify warning at the label (it isn't finished yet); at bill complete wait for Scan Verify's ORDER COMPLETE
+ *   (it saves its log at once) for up to ~8 s, then red if still not there. Item mistakes that Scan Verify already shows
+ *   in red are sent with strip:true, so the app shows a small strip with the 🗑 button instead of a second big card.
+ * twopass = Scan Verify done first (e.g. on a phone): everything as before. */
+const QS = new URLSearchParams(location.search), APP = QS.get('app') === '1', MODE = QS.get('mode') === 'onepass' ? 'onepass' : 'twopass';
+const SV_WAITS = window.__TEST_SV_WAITS || [1200, 2000, 2500, 2500];          // ms between the Scan Verify re-checks at bill complete (one pass)
+let FULL = false;                                                             // the app shows this page full screen: scans don't reach PokPok then
+if (APP) document.body.classList.add('app');
 const DEVICE = LB.get('device', null) || (() => { const d = Math.random().toString(36).slice(2, 7); LB.set('device', d); return d; })();
 const newShift = () => ({ id: DEVICE + '_' + V.localNow().replace(/[^0-9]/g, '').slice(0, 14), start: V.localNow(), bills: [] });
 let SHIFT = LB.get('shift', null) || newShift(); if (!SHIFT.id) SHIFT.id = DEVICE + '_' + String(SHIFT.start || V.localNow()).replace(/[^0-9]/g, '').slice(0, 14);
@@ -459,18 +471,21 @@ function vrichTotal(B) { let t = 0; B.o.items.forEach((it, i) => { const p = V.l
 const staffName = () => $('staff').value.trim();
 
 let ACTS = [];
-function setAct(btns) { ACTS = btns || []; const a = $('act'); a.className = ACTS.length ? 'on' : ''; a.innerHTML = ACTS.map((b, k) => `<button data-k="${k}" class="${b.pri ? 'pri' : ''}">${b.t}</button>`).join(''); a.querySelectorAll('button').forEach(b => b.onclick = () => { const f = ACTS[+b.dataset.k].f; setAct([]); f(); }); }
-let LAST = {};
+function setAct(btns) { ACTS = btns || []; const a = $('act'); a.className = ACTS.length ? 'on' : ''; a.innerHTML = ACTS.map((b, k) => `<button data-k="${k}" class="${b.pri ? 'pri' : ''}">${b.t}</button>`).join(''); a.querySelectorAll('button').forEach(b => b.onclick = () => { const f = ACTS[+b.dataset.k].f; setAct([]); f(); }); if (typeof SHIFT !== 'undefined') emit(); }   // the app needs the buttons too
+let LAST = {}, SEQ = 0;            // SEQ: +1 for every new message, so the app pops a card only for a new one
 function setStatus(cls, big, small, extra) {
+  SEQ++;
   const s = $('status'); s.className = cls; s.innerHTML = esc(big) + (small ? '<small>' + small + '</small>' : '');
   LAST = Object.assign({ cls, big, small: s.querySelector('small') ? s.querySelector('small').innerText : '', order: cur ? cur.id : '' }, extra || {});
   emit();
 }
 // the Android app (VHM Bill Check) shows this as its popup; in a browser nothing happens
 function emit() {
-  const B = cur, st = Object.assign({}, LAST, B ? { order: B.id, fb: B.o.fb || B.o.user || '', got: B.billed.reduce((a, n) => a + n, 0), total: B.o.items.reduce((a, it, i) => a + B.cap(i), 0), extras: liveExtras(B).length, pokTotal: pokTotal(B).t, done: isDone(B) } : {});
+  const B = cur, st = Object.assign({ cls: '', big: '', small: '' }, LAST, B ? { order: B.id, fb: B.o.fb || B.o.user || '', got: B.billed.reduce((a, n) => a + n, 0), total: B.o.items.reduce((a, it, i) => a + B.cap(i), 0), extras: liveExtras(B).length, pokTotal: pokTotal(B).t, done: isDone(B) } : {});
   st.acts = ACTS.map(a => a.id || a.t.replace(/<[^>]+>/g, ''));
   st.banner = BANNER; st.shift = { n: SHIFT.bills.length, closed: CLOSED.length, waiting: OUT.length };
+  st.seq = SEQ; st.needName = !staffName(); st.mode = MODE; st.full = FULL; st.strip = MODE === 'onepass' && st.kind === 'item' && /bad|dup/.test(st.cls || '');
+  if (B && B.svWait) st.svWait = true;
   try { if (window.VHBillApp && window.VHBillApp.state) window.VHBillApp.state(JSON.stringify(st)); } catch (e) {}
 }
 
@@ -633,7 +648,12 @@ function closeBill(B, unfinished) {
 
 /* ---------- scans: one at a time, in order ---------- */
 let Q = Promise.resolve(), pendingNext = null;
-window.billScan = raw => { Q = Q.then(() => handle(nz(raw))).catch(e => { console.error(e); setStatus('bad', 'Error · try again', esc(e.message)); }); return Q; };
+window.billScan = raw => {
+  if (FULL) { setStatus('warn', '⚠ Scan NOT used · close this page first', 'This page is open full screen, so the scan did not go into PokPok. Tap ✕ to go back to PokPok, then scan again.'); return Q; }
+  Q = Q.then(() => handle(nz(raw))).catch(e => { console.error(e); setStatus('bad', 'Error · try again', esc(e.message)); }); return Q; };
+// the app's popup buttons press the page's buttons by id: deleted, back, next, cancel, again
+window.billAct = id => { const a = ACTS.find(x => x.id === id); if (!a) return false; setAct([]); a.f(); return true; };
+window.billFull = on => { FULL = !!on; emit(); return FULL; };
 async function handle(code) {
   if (!code) return;
   setAct([]);
@@ -645,6 +665,17 @@ async function handle(code) {
 }
 
 async function onLabel(oid) {
+  if (cur && cur.svCheck) await cur.svCheck;               // one pass: let the Scan Verify check of the finished bill end first
+  if (cur && cur.id !== oid && !isDone(cur) && MODE === 'onepass' && cur.sv && cur.sv.state !== 'short') {   // shipped short in Scan Verify meanwhile?
+    const s = await svState(cur.o, cur.id);
+    if (s.state === 'short') { cur.sv = s; render(); }
+    if (isDone(cur)) {
+      const B = cur, pt = pokTotal(B); pendingNext = oid;
+      setStatus('done', '✓ BILL COMPLETE (shipped short) · ត្រឹមត្រូវ', `Scan Verify shipped #${esc(B.id)} short; the bill has what was packed.<br>Note: <b>${esc(B.id)}</b> · PokPok total should be <b>💲 ${money(pt.t)}</b>. Check it, Pay, then start the next bill.`);
+      setAct([{ t: 'Start #' + esc(oid), id: 'next', pri: true, f: () => { closeBill(B, false); const n = pendingNext; pendingNext = null; startBill(n); } }]);
+      return;
+    }
+  }
   if (cur && cur.id === oid) { setStatus('info', 'Bill #' + oid + ' is open', 'Scan the items.' + (missing(cur).length ? '<br>Still to bill: ' + missTxt(cur) : '')); render(); return; }
   if (cur && !isDone(cur)) {
     const B = cur; pendingNext = oid;
@@ -678,6 +709,7 @@ async function startBill(oid, again) {
   const n = o.items.reduce((a, it, i) => a + B.cap(i), 0);
   const head = `Bill #${oid} · ${o.fb || o.user || ''}`;
   if (B.sv.state === 'short') { setStatus('warn', '⚠ ' + head, `Scan Verify shipped it SHORT. Bill only what was packed: <b>${n} item(s)</b>.<br>Not packed: ` + o.items.map((it, i) => ({ it, k: it.qty - B.cap(i) })).filter(x => x.k > 0).map(x => lineTxt(x.it) + (x.k > 1 ? ' ×' + x.k : '')).join(' | ')); return; }
+  if ((B.sv.state === 'none' || B.sv.state === 'open') && MODE === 'onepass') { setStatus('info', head, `${n} item(s) to bill · scan each item<br>Scan Verify checks along with you.`); return; }
   if (B.sv.state === 'none' || B.sv.state === 'open') { setStatus('warn', '⚠ ' + head, `Scan Verify has ${B.sv.state === 'none' ? 'NOT scanned' : 'NOT finished'} this order yet.<br>Bill ${n} item(s) — it is checked again when the bill is complete.`); return; }
   setStatus('info', head, `${n} item(s) to bill · scan each item` + (B.sv.state === 'unknown' ? '<br>☁ Can\'t check Scan Verify (offline)' : ''));
 }
@@ -687,7 +719,7 @@ async function onItem(code) {
   B.scans = B.scans || []; B.scans.push(V.localNow().slice(11, 19) + '|' + code + '|' + m.state);
   const label = info ? info.label : code, price = info ? info.price : null;
   const name = `<b>${esc(label)}</b> <span style="opacity:.8">(${esc(code)})</span>`;
-  if (m.state === 'unknown') { setStatus('warn', '⚠ Label not in the PokPok list', `${name}<br>PokPok doesn't know this label, so it isn't on the bill. Check the item.`); return; }
+  if (m.state === 'unknown') { setStatus('warn', '⚠ Label not in the PokPok list', `${name}<br>PokPok doesn't know this label, so it isn't on the bill. Check the item.`, { kind: 'item' }); return; }
   if (m.idx >= 0) {
     const it = B.o.items[m.idx];
     B.billed[m.idx]++; B.lines.push({ code, label, price, line: m.idx });
@@ -696,7 +728,7 @@ async function onItem(code) {
     if (PRICE_ON && want != null && !V.priceEq(price, want)) { B.flags.price = 1; render(); setStatus('warn', '⚠ PRICE · តម្លៃមិនត្រូវ', `${name}<br>PokPok <b>${money(price)}</b> · Vrich order <b>${money(want)}</b>. Type ${money(want)} on the bill, or ask the manager.` + doneNote(B)); return; }
     if (m.state === 'ambig') { B.flags.check = 1; render(); setStatus('warn', '⚠ Check size/colour · ពិនិត្យដោយភ្នែក', `${name} fits more than one line of this order — check it by eye.` + doneNote(B)); return; }
     render();
-    if (isDone(B)) return billComplete(B);
+    if (isDone(B)) { const p = billComplete(B); if (MODE !== 'onepass') return p; return; }
     const got = B.billed.reduce((a, n) => a + n, 0), tot = B.o.items.reduce((a, x, i) => a + B.cap(i), 0);
     setStatus('ok', '✓ ' + label, `${got} of ${tot} on the bill`);
     return;
@@ -707,17 +739,17 @@ async function onItem(code) {
     const li = m.line != null ? m.line : -1, it = li >= 0 ? B.o.items[li] : null, packedLess = it && B.cap(li) < it.qty;
     x.why = packedLess ? 'more than Scan Verify packed' : 'one too many'; B.flags[packedLess ? 'more' : 'extra'] = 1;
     B.extras.push(x); render();
-    setStatus('dup', packedLess ? '✗ MORE THAN PACKED' : '🔁 ONE TOO MANY · ស្កេនស្ទួន', `${name} — ${packedLess ? 'Scan Verify packed only ' + B.cap(li) : 'already on the bill ' + (it ? B.billed[li] + ' of ' + B.cap(li) : '')}.<br><b>Delete the extra in PokPok</b>, then tap the button.`);
+    setStatus('dup', packedLess ? '✗ MORE THAN PACKED' : '🔁 ONE TOO MANY · ស្កេនស្ទួន', `${name} — ${packedLess ? 'Scan Verify packed only ' + B.cap(li) : 'already on the bill ' + (it ? B.billed[li] + ' of ' + B.cap(li) : '')}.<br><b>Delete the extra in PokPok</b>, then tap the button.`, { kind: 'item' });
   } else if (m.state === 'wrongvariant') {
     const lines = (m.rel || []).map(i => lineTxt(B.o.items[i])).join(' | ');
     x.why = 'wrong colour/size'; B.flags.extra = 1; B.extras.push(x); render();
-    setStatus('bad', '✗ WRONG COLOUR/SIZE · ខុសពណ៌/ទំហំ', `${name}<br>The order has: ${lines}.<br><b>Delete it in PokPok</b> and scan the right one.`);
+    setStatus('bad', '✗ WRONG COLOUR/SIZE · ខុសពណ៌/ទំហំ', `${name}<br>The order has: ${lines}.<br><b>Delete it in PokPok</b> and scan the right one.`, { kind: 'item' });
   } else if (m.state === 'flagged') {
     x.why = 'check by eye: ' + (m.why || (info && info.flagWhy) || 'label conflict'); B.flags.check = 1; B.extras.push(x); render();
-    setStatus('warn', '⚠ CHECK BY EYE · ពិនិត្យដោយភ្នែក', `${name}<br>${esc(m.why || (info && info.flagWhy) || '')}. It is not counted — compare with the order. If it is wrong, delete it in PokPok.<br>Still to bill: ${missTxt(B) || '—'}`);
+    setStatus('warn', '⚠ CHECK BY EYE · ពិនិត្យដោយភ្នែក', `${name}<br>${esc(m.why || (info && info.flagWhy) || '')}. It is not counted — compare with the order. If it is wrong, delete it in PokPok.<br>Still to bill: ${missTxt(B) || '—'}`, { kind: 'item' });
   } else {
     x.why = 'not in this order'; B.flags.extra = 1; B.extras.push(x); render();
-    setStatus('bad', '✗ NOT IN THIS ORDER · មិនមែនក្នុង Order', `${name}<br><b>Delete it in PokPok.</b><br>Still to bill: ${missTxt(B) || '—'}`);
+    setStatus('bad', '✗ NOT IN THIS ORDER · មិនមែនក្នុង Order', `${name}<br><b>Delete it in PokPok.</b><br>Still to bill: ${missTxt(B) || '—'}`, { kind: 'item' });
   }
   setAct([{ t: '🗑 I deleted it in PokPok', id: 'deleted', pri: true, f: () => delExtra(B.extras.length - 1) }]);
 }
@@ -737,12 +769,25 @@ function minusOne(i) {
 // when the last piece itself needs a fix, say the bill is otherwise complete (the red/amber message stays on top)
 const doneNote = B => isDone(B) ? `<br>✓ All items are on the bill. After the fix: Note <b>${esc(B.id)}</b> · total 💲 ${money(pokTotal(B).t)}, then Pay.` : '';
 async function billComplete(B) {
-  if (B.sv && B.sv.state !== 'complete' && B.sv.state !== 'short') {          // Scan Verify may have finished meanwhile: look once more
+  const tok = B.tok = (B.tok || 0) + 1;
+  const svOk = () => B.sv && (B.sv.state === 'complete' || B.sv.state === 'short' || B.sv.state === 'unknown');
+  if (MODE === 'onepass' && !svOk()) {        // Scan Verify gets the same last scan and saves ORDER COMPLETE in a moment: wait for it
+    let res; B.svCheck = new Promise(r => { res = r; }); B.svWait = true;
+    setStatus('info', '⏳ All items on the bill · checking Scan Verify…', `Note: <b>${esc(B.id)}</b> · PokPok total should be <b>💲 ${money(pokTotal(B).t)}</b><br>Wait for ✓ before Pay.`);
+    try {
+      for (const ms of SV_WAITS) {
+        await new Promise(r => setTimeout(r, ms));
+        if (cur !== B || B.tok !== tok || !isDone(B)) return;
+        const again = await svState(B.o, B.id);
+        if (again.state === 'complete' || again.state === 'short' || again.state === 'unknown') { B.sv = again; break; }
+      }
+    } finally { B.svWait = false; B.svCheck = null; res(); }
+  } else if (B.sv && B.sv.state !== 'complete' && B.sv.state !== 'short') {          // Scan Verify may have finished meanwhile: look once more
     const again = await svState(B.o, B.id);
     if (again.state === 'complete' || again.state === 'short') B.sv = again;
   }
+  if (cur !== B || B.tok !== tok || !isDone(B)) return;
   render();
-  if (cur !== B) return;
   if (B.sv && (B.sv.state === 'none' || B.sv.state === 'open')) {
     B.flags.sv = 1; render();
     setStatus('bad', '✗ NOT CHECKED IN SCAN VERIFY · មិនទាន់ពិនិត្យ', `The bill matches the order, but Scan Verify has ${B.sv.state === 'none' ? 'not scanned' : 'not finished'} #${esc(B.id)}.<br><b>Check this order in Scan Verify first</b>, then Pay.`);
