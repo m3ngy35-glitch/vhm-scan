@@ -64,6 +64,8 @@ td.n{text-align:right;white-space:nowrap}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .hide{display:none!important}
+.bflag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;margin:1px 2px 1px 0;border-radius:99px;background:#fee2e2;color:#991b1b;white-space:nowrap}.bflag.g{background:#dcfce7;color:#166534}.bflag.a{background:#fef3c7;color:#92400e}
+.trail{border-left:3px solid var(--line);margin:8px 0 0 6px;padding-left:12px}.trail>div{margin:0 0 10px}.trail b.t{display:block}
 label.chk{display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer}
 label.chk input{min-height:0;width:20px;height:20px;margin-top:2px;flex:none}
 .prog{height:6px;background:#f1f3f6;border-radius:99px;overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
@@ -254,6 +256,13 @@ html[data-lang=km] .top h1 .bl>.km{font-size:inherit;font-weight:inherit;color:i
       </div>
     </div>
 
+    <!-- ===== 🧮 price & supply check (2 Dec 2026): read-only, runs when a file is chosen in box 1 or box 3 ===== -->
+    <div class="card" id="supcard">
+      <h2><span class="bi"><span class="en">🧮 Price &amp; supply check</span><span class="km">🧮 ពិនិត្យតម្លៃ និងតម្លៃដើម</span></span></h2>
+      <div class="mut"><span class="bi"><span class="en">Checks the PokPok list (box 1) and the Vrich prices (sheet 2 of the order file in box 3) before you upload. Rule: <b>Supply Price = Price ÷ 1.30</b> (30% markup). It only warns: uploads are never blocked and nothing here is saved online.</span><span class="km">ពិនិត្យបញ្ជី PokPok (ប្រអប់ទី 1) និងតម្លៃ Vrich (សន្លឹកទី 2 នៃឯកសារការកុម្ម៉ង់ ប្រអប់ទី 3) មុនពេលបញ្ចូល។ ច្បាប់៖ <b>តម្លៃដើម = តម្លៃលក់ ÷ 1.30</b> (បូក 30%)។ គ្រាន់តែព្រមាន៖ មិនរារាំងការបញ្ចូល ហើយមិនរក្សាទុកអ្វីនៅលើប្រព័ន្ធទេ។</span></span></div>
+      <div id="supchk"></div>
+    </div>
+
     <!-- ===== 🧺 picking list + shelves (stock locations come from VHM Inventory) ===== -->
     <div class="card" id="pickcard">
       <h2><span class="bi"><span class="en">🧺 Picking list &amp; shelves</span><span class="km">🧺 បញ្ជីយកទំនិញ និងធ្នើ</span></span></h2>
@@ -281,7 +290,7 @@ html[data-lang=km] .top h1 .bl>.km{font-size:inherit;font-weight:inherit;color:i
     <!-- ===== to-fix ===== -->
     <div class="card">
       <h2><span class="bi"><span class="en">To fix</span><span class="km">ត្រូវកែ</span></span></h2>
-      <div class="tabs"><button id="t-ready" class="on"><span class="bl"><span class="en">Orders that can't scan</span><span class="km">ការកុម្ម៉ង់ស្កេនមិនបាន</span></span></button><button id="t-cat"><span class="bl"><span class="en">Catalog problems</span><span class="km">បញ្ហាបញ្ជីទំនិញ</span></span></button><button id="t-iss"><span class="bl"><span class="en">Missing codes &amp; holds</span><span class="km">កូដបាត់ និងការផ្អាក</span></span> <span id="issn"></span></button><button id="t-staff"><span class="bl"><span class="en">Staff accuracy &amp; export</span><span class="km">ភាពត្រឹមត្រូវបុគ្គលិក និង Export</span></span></button></div>
+      <div class="tabs"><button id="t-ready" class="on"><span class="bl"><span class="en">Orders that can't scan</span><span class="km">ការកុម្ម៉ង់ស្កេនមិនបាន</span></span></button><button id="t-cat"><span class="bl"><span class="en">Catalog problems</span><span class="km">បញ្ហាបញ្ជីទំនិញ</span></span></button><button id="t-iss"><span class="bl"><span class="en">Missing codes &amp; holds</span><span class="km">កូដបាត់ និងការផ្អាក</span></span> <span id="issn"></span></button><button id="t-staff"><span class="bl"><span class="en">Staff accuracy &amp; export</span><span class="km">ភាពត្រឹមត្រូវបុគ្គលិក និង Export</span></span></button><button id="t-bill"><span class="bl"><span class="en">🧾 Bill Check shifts</span><span class="km">🧾 វេនគិតលុយ (Bill Check)</span></span></button></div>
       <div id="p-ready"></div>
       <div id="p-cat" class="hide"></div>
       <div id="p-iss" class="hide"></div>
@@ -292,6 +301,18 @@ html[data-lang=km] .top h1 .bl>.km{font-size:inherit;font-weight:inherit;color:i
         <div class="mut"><span class="bi"><span class="en">One row per scanned order: who scanned it, the result, the scan counts, and every manager / supervisor step (ship short approved or rejected, technical quirk, dispute, PIN approval). Reads about one document per scanned order.</span><span class="km">មួយជួរ ក្នុងមួយការកុម្ម៉ង់ដែលបានស្កេន៖ អ្នកស្កេន លទ្ធផល ចំនួនស្កេន និងរាល់ជំហានរបស់អ្នកគ្រប់គ្រង / អ្នកត្រួតពិនិត្យ (អនុម័ត ឬបដិសេធការផ្ញើខ្វះ បញ្ហាបច្ចេកទេស ការជំទាស់ ការអនុម័តដោយ PIN)។ អានប្រហែលមួយឯកសារ ក្នុងមួយការកុម្ម៉ង់។</span></span></div>
         <div class="row"><span class="mut"><span class="bl"><span class="en">From</span><span class="km">ពី</span></span></span><input id="xfrom" type="date"><span class="mut"><span class="bl"><span class="en">to</span><span class="km">ដល់</span></span></span><input id="xto" type="date"><button class="pri" id="xgo"><span class="bl"><span class="en">Load</span><span class="km">បង្ហាញ</span></span></button><span class="mut" id="xinfo"></span></div>
         <div id="xres"></div>
+      </div>
+      <div id="p-bill" class="hide">
+        <div class="mut"><span class="bi"><span class="en">What the SUNMI <b>Bill Check</b> sent with <b>Submit shift</b>: one record per shift, with every PokPok bill checked against the Vrich order and Scan Verify. It can't see bills made on the PC, bills made with Bill Check off, or voids/edits after Pay — the PokPok sale report (box 4) is the audit for those. Reads one document per shift (1–2 a day).</span><span class="km">អ្វីដែល <b>Bill Check</b> លើ SUNMI បានផ្ញើដោយ <b>Submit shift</b>៖ មួយកំណត់ត្រាក្នុងមួយវេន ដែលវិក្កយបត្រ PokPok នីមួយៗត្រូវបានពិនិត្យជាមួយការកុម្ម៉ង់ Vrich និង Scan Verify។ វាមិនឃើញវិក្កយបត្រដែលធ្វើលើកុំព្យូទ័រ ឬពេល Bill Check បិទ ឬការលុប/កែក្រោយពេលបង់ប្រាក់ទេ — របាយការណ៍លក់ PokPok (ប្រអប់ 4) ជាការត្រួតពិនិត្យសម្រាប់ករណីទាំងនោះ។ អានមួយឯកសារក្នុងមួយវេន (1–2 ក្នុងមួយថ្ងៃ)។</span></span></div>
+        <div class="row"><span class="mut"><span class="bl"><span class="en">From</span><span class="km">ពី</span></span></span><input id="bfrom" type="date"><span class="mut"><span class="bl"><span class="en">to</span><span class="km">ដល់</span></span></span><input id="bto" type="date"><button class="pri" id="bgo"><span class="bl"><span class="en">Load</span><span class="km">បង្ហាញ</span></span></button><span class="mut" id="binfo"></span></div>
+        <div id="bres"></div>
+        <h3 style="margin-top:18px"><span class="bi"><span class="en">🔎 Packed in Scan Verify but not billed</span><span class="km">🔎 បានវេចខ្ចប់ក្នុង Scan Verify តែមិនទាន់គិតលុយ</span></span></h3>
+        <div class="mut"><span class="bi"><span class="en">Orders that Scan Verify finished (complete or shipped short) on these dates, with no bill in any submitted shift. Check each in PokPok: billed on the PC or with Bill Check off, a shift not submitted yet — or not billed at all. Reads about one document per scanned order.</span><span class="km">ការកុម្ម៉ង់ដែល Scan Verify បានបញ្ចប់ (រួចរាល់ ឬផ្ញើខ្វះ) ក្នុងថ្ងៃទាំងនេះ ដែលគ្មានវិក្កយបត្រក្នុងវេនដែលបានដាក់ជូន។ សូមពិនិត្យនីមួយៗក្នុង PokPok៖ គិតលុយលើកុំព្យូទ័រ ឬពេល Bill Check បិទ វេនមិនទាន់ដាក់ជូន — ឬមិនបានគិតលុយសោះ។ អានប្រហែលមួយឯកសារក្នុងមួយការកុម្ម៉ង់។</span></span></div>
+        <div class="row"><button id="bpack"><span class="bl"><span class="en">🔎 Check the dates above</span><span class="km">🔎 ពិនិត្យថ្ងៃខាងលើ</span></span></button><span class="mut" id="bpackinfo"></span></div>
+        <div id="bpackres"></div>
+        <h3 style="margin-top:18px"><span class="bi"><span class="en">🧭 Order trail</span><span class="km">🧭 ដំណើរការកុម្ម៉ង់</span></span></h3>
+        <div class="row"><input id="btrailno" inputmode="numeric" data-ph-en="Vrich order no." data-ph-km="លេខការកុម្ម៉ង់ Vrich" style="max-width:200px"><button id="btrail"><span class="bl"><span class="en">Show</span><span class="km">បង្ហាញ</span></span></button><span class="mut" id="btrailinfo"></span></div>
+        <div id="btrailres"></div>
       </div>
     </div>
 
@@ -1037,6 +1058,126 @@ async function wrongFile(f, t) {
 }
 const fileErr = (f, err) => fileKind(f).then(k => k === 'other' || k === 'empty' ? wrongFile(f, '') : readFail(err));
 
+/* ---------- 🧮 price & supply check (2 Dec 2026). Read-only: only warns, never blocks an upload, saves nothing online. ----------
+ * Owner rule: Supply Price = Price ÷ 1.30 (30% markup), within 0.01.
+ * PokPok file (box 1): price, Supply Price, stock, created / last stock-in.
+ * Vrich prices: sheet 2 of the Vrich order export (box 3) = Product Code, Price, Balance. 100 there = not priced / not on sale yet.
+ * (The Vrich stock export's Price column is not used: it can still show 100 for items Vrich already sells.) */
+const SUP = { MARKUP: 1.30, TOL: 0.01, NOPRICE: 100 };
+const supWant = p => Math.round(p / SUP.MARKUP * 100) / 100;
+const supModel = s => V.saleOf(s).sale;
+const supDate = v => typeof v === 'number' ? ymd(v) : clean(cellTxt(v));
+function supplyCheckPok(rows) {
+  const h = detectHeader(rows, [
+    { f: 'code', req: true, alias: DEF.pok[0].alias }, { f: 'name', req: true, alias: DEF.pok[2].alias }, { f: 'attrs', alias: DEF.pok[3].alias },
+    { f: 'qty', alias: DEF.pok[4].alias }, { f: 'price', alias: PRICE_ALIAS }, { f: 'cost', alias: ['supply price'] },
+    { f: 'created', alias: ['created date', 'created at', 'created'] }, { f: 'lastin', alias: ['last stock in'] }]);
+  if (!h.ok) return null;
+  const m = h.map, g = (r, f) => m[f] == null ? '' : clean(cellTxt(r[m[f]])), items = [];
+  for (let i = h.row + 1; i < rows.length; i++) {
+    const r = rows[i]; if (!r) continue;
+    const code = g(r, 'code'), name = g(r, 'name'); if (!code || !name) continue;
+    items.push({ code, model: supModel(name), name, attrs: g(r, 'attrs'), qty: num(g(r, 'qty')) || 0, price: V.price(g(r, 'price')),
+      cost: m.cost == null ? null : num(g(r, 'cost')), created: m.created == null ? '' : supDate(r[m.created]), lastin: m.lastin == null ? '' : supDate(r[m.lastin]) });
+  }
+  return { items, hasPrice: m.price != null, hasCost: m.cost != null };
+}
+function vrichPrices(rows) {
+  const h = detectHeader(rows, [{ f: 'code', req: true, alias: ['product code'] }, { f: 'price', req: true, alias: PRICE_ALIAS }, { f: 'bal', req: true, alias: ['balance'] }]);
+  if (!h.ok) return null;
+  const m = h.map, M = new Map();
+  for (let i = h.row + 1; i < rows.length; i++) {
+    const r = rows[i]; if (!r) continue;
+    const code = clean(cellTxt(r[m.code])); if (!code) continue;
+    const k = supModel(code), x = M.get(k) || M.set(k, { prices: new Set(), ph: 0, bal: 0 }).get(k), p = num(cellTxt(r[m.price]));
+    if (p === SUP.NOPRICE) x.ph++; else if (p > 0) x.prices.add(Math.round(p * 100) / 100);
+    x.bal += Math.max(0, num(cellTxt(r[m.bal])) || 0);
+  }
+  return M;
+}
+// every problem found: { lvl: bad | warn | info, kind, model, it (PokPok row, if any), want, vr }
+function supplyFindings(P, pokItems, VR) {
+  const out = [], add = (lvl, kind, model, x) => out.push(Object.assign({ lvl, kind, model }, x));
+  const byModel = new Map(); (pokItems || []).forEach(it => (byModel.get(it.model) || byModel.set(it.model, []).get(it.model)).push(it));
+  if (P) P.items.forEach(it => {
+    if (it.price == null) { add(it.qty > 0 ? 'bad' : it.qty < 0 ? 'bad' : 'info', it.qty > 0 ? 'noprice_stock' : it.qty < 0 ? 'noprice_sold' : 'noprice', it.model, { it }); return; }
+    if (!P.hasCost) return;
+    const want = supWant(it.price);
+    if (!(it.cost > 0)) add('bad', 'nosupply', it.model, { it, want });
+    else if (it.cost >= it.price) add('bad', 'supply_over', it.model, { it, want });
+    else if (Math.abs(it.cost - want) > SUP.TOL + 1e-9) add('warn', 'supply_off', it.model, { it, want });
+  });
+  if (P) byModel.forEach((a, model) => { const ps = new Set(a.map(x => x.price || 0)); if (ps.size > 1 && a.some(x => x.price != null)) a.forEach(it => add('warn', 'mixed', model, { it })); });
+  if (VR) VR.forEach((v, model) => {
+    const a = byModel.get(model); if (!a) return;           // not in this PokPok list (older item or a search export): not checked
+    const pp = new Set(a.filter(x => x.price != null).map(x => x.price)), vp = [...v.prices], vr = vp.length ? vp.map(V.money).join(', ') : (v.ph ? '100 (not priced)' : '—');
+    const stock = a.reduce((s, x) => s + (x.qty || 0), 0);
+    if (vp.length && pp.size && !vp.every(p => [...pp].some(q => V.priceEq(p, q)))) add('warn', 'vr_diff', model, { vr, pp, n: a.length, stock, bal: v.bal });
+    if (vp.length && v.bal > 0 && !pp.size) add('bad', 'vr_nopok', model, { vr, pp, n: a.length, stock, bal: v.bal });
+    if (!vp.length && v.ph && v.bal > 0 && pp.size) add('info', 'vr_unpriced', model, { vr, pp, n: a.length, stock, bal: v.bal });
+  });
+  return out;
+}
+const SUPK = {
+  noprice_stock: ['In stock but NO PRICE: sells at $0', 'មានស្តុក តែគ្មានតម្លៃ៖ នឹងលក់ $0'],
+  noprice_sold: ['Sold with NO PRICE (stock below 0)', 'បានលក់ទាំងគ្មានតម្លៃ (ស្តុកតិចជាង 0)'],
+  nosupply: ['Supply Price missing', 'ខ្វះតម្លៃដើម (Supply Price)'],
+  supply_over: ['Supply is not below the price (loss)', 'តម្លៃដើមមិនទាបជាងតម្លៃលក់ (ខាត)'],
+  vr_nopok: ['Vrich sells it, PokPok has no price', 'Vrich កំពុងលក់ តែ PokPok គ្មានតម្លៃ'],
+  supply_off: ['Supply is not Price ÷ 1.30', 'តម្លៃដើមមិនស្មើ តម្លៃលក់ ÷ 1.30'],
+  mixed: ['Sizes have different prices', 'ទំហំផ្សេងៗមានតម្លៃខុសគ្នា'],
+  vr_diff: ['Vrich price is not the PokPok price', 'តម្លៃ Vrich មិនដូចតម្លៃ PokPok'],
+  noprice: ['No price yet (no stock)', 'មិនទាន់មានតម្លៃ (គ្មានស្តុក)'],
+  vr_unpriced: ['Vrich not priced yet (100), PokPok has a price', 'Vrich មិនទាន់ដាក់តម្លៃ (100) តែ PokPok មានតម្លៃ']
+};
+function supGroups(F) {
+  const G = new Map();
+  F.forEach(x => {
+    const it = x.it, key = [x.kind, x.model, it ? it.price : '', it ? it.cost : ''].join('|');
+    const g = G.get(key) || G.set(key, { lvl: x.lvl, kind: x.kind, model: x.model, n: 0, stock: 0, price: it ? it.price : null, cost: it ? it.cost : null, want: x.want, vr: x.vr || '', pp: x.pp, created: '', lastin: '', codes: [] }).get(key);
+    const dk = s => String(s || '').replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/, (m, d, mo, y) => y + mo.padStart(2, '0') + d.padStart(2, '0'));      // dd/mm/yyyy → sortable
+    if (it) { g.n++; g.stock += it.qty || 0; g.codes.push(it.code); if (it.created && (!g.created || dk(it.created) < dk(g.created))) g.created = it.created; if (it.lastin && dk(it.lastin) > dk(g.lastin)) g.lastin = it.lastin; }
+    else { g.n = x.n; g.stock = x.stock; g.bal = x.bal; }
+  });
+  return [...G.values()];
+}
+function supplyHTML() {
+  const P = SL.pchk || null, VR = SL.vchk || null, items = P ? P.items : (SL.pokOnline || null);
+  if (!P && !VR) return '<div class="mut">' + bi('Choose the PokPok product list in box 1 and/or the Vrich order file in box 3 above: the check runs by itself.', 'ជ្រើសរើសបញ្ជីផលិតផល PokPok ក្នុងប្រអប់ទី 1 និង/ឬ ឯកសារការកុម្ម៉ង់ Vrich ក្នុងប្រអប់ទី 3 ខាងលើ៖ ការពិនិត្យដំណើរការដោយស្វ័យប្រវត្តិ។') + '</div>';
+  const F = supplyFindings(P, items, VR), G = supGroups(F), cnt = k => F.filter(x => x.kind === k).length, nb = F.filter(x => x.lvl === 'bad').length, nw = F.filter(x => x.lvl === 'warn').length;
+  let h = '<div class="mut">' + bl('Checked: ' + [P ? 'PokPok file ' + SL.pchkName + ' (' + fmt(P.items.length) + ' items)' : SL.pokOnline ? 'PokPok list online (prices only, no supply)' : '', VR ? 'Vrich prices ' + SL.vchkName + ' (' + fmt(VR.size) + ' codes)' : 'no Vrich prices yet (box 3)'].filter(Boolean).join(' · '),
+    'បានពិនិត្យ៖ ' + [P ? 'ឯកសារ PokPok ' + SL.pchkName : SL.pokOnline ? 'បញ្ជី PokPok លើប្រព័ន្ធ (តែតម្លៃ)' : '', VR ? 'តម្លៃ Vrich ' + SL.vchkName : 'មិនទាន់មានតម្លៃ Vrich (ប្រអប់ទី 3)'].filter(Boolean).join(' · ')) + '</div>';
+  if (!items) return h + msg('warn', 'No PokPok list to compare with yet', 'មិនទាន់មានបញ្ជី PokPok សម្រាប់ធៀបទេ', bi('Choose the PokPok product list in box 1.', 'សូមជ្រើសរើសបញ្ជីផលិតផល PokPok ក្នុងប្រអប់ទី 1។'));
+  if (P && !P.hasCost) h += msg('warn', 'No Supply Price column in this PokPok file', 'គ្មានជួរឈរ Supply Price ក្នុងឯកសារ PokPok នេះទេ', bi('Supply cannot be checked. Export the list with Supply Price.', 'មិនអាចពិនិត្យតម្លៃដើមបានទេ។ សូម Export បញ្ជីដែលមាន Supply Price។'));
+  if (VR === false) h += msg('warn', 'Sheet 2 (Vrich prices) not found in the order file', 'រកមិនឃើញសន្លឹកទី 2 (តម្លៃ Vrich) ក្នុងឯកសារការកុម្ម៉ង់', bi('Vrich prices are not checked.', 'មិនបានពិនិត្យតម្លៃ Vrich ទេ។'));
+  h += `<div class="sum">${Object.keys(SUPK).map(k => cnt(k) ? cell(cnt(k), SUPK[k][0] + '\n' + SUPK[k][1], F.find(x => x.kind === k).lvl === 'bad' ? 'bad' : F.find(x => x.kind === k).lvl === 'warn' ? 'warn' : '') : '').join('')}</div>`;
+  h += nb ? msg('bad', `${fmt(nb)} item(s) need fixing before they sell`, `${fmt(nb)} មុខត្រូវកែមុនពេលលក់`, bi('Fix these in PokPok first: they sell at $0, at a loss, or have no cost.', 'សូមកែក្នុង PokPok ជាមុន៖ ទំនិញទាំងនេះនឹងលក់ $0 ខាត ឬគ្មានតម្លៃដើម។'))
+    : nw ? msg('warn', `${fmt(nw)} item(s) look off`, `${fmt(nw)} មុខហាក់ដូចជាមិនត្រឹមត្រូវ`, bi('Check these in PokPok / Vrich.', 'សូមពិនិត្យក្នុង PokPok / Vrich។'))
+    : msg('ok', 'Prices and supply look right', 'តម្លៃ និងតម្លៃដើមត្រឹមត្រូវ', '');
+  const head = [['Problem', 'បញ្ហា'], ['Model', 'កូដលក់'], ['Items', 'មុខ'], ['Stock', 'ស្តុក'], ['Price', 'តម្លៃ'], ['Supply now', 'តម្លៃដើមឥឡូវ'], ['Supply should be', 'តម្លៃដើមត្រូវជា'], ['Vrich price', 'តម្លៃ Vrich'], ['Created · last stock-in', 'បង្កើត · ចូលស្តុកចុងក្រោយ']];
+  const order = Object.keys(SUPK);
+  ['bad', 'warn', 'info'].forEach(lvl => {
+    const gs = G.filter(g => g.lvl === lvl).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || natCmp(a.model, b.model)); if (!gs.length) return;
+    const t = { bad: ['Fix first', 'ត្រូវកែជាមុន'], warn: ['Looks off', 'គួរពិនិត្យ'], info: ['For information', 'សម្រាប់ជាព័ត៌មាន'] }[lvl];
+    h += `<details${lvl === 'bad' ? ' open' : ''}><summary>${bl(t[0] + ' · ' + fmt(gs.length) + ' line(s)', t[1] + ' · ' + fmt(gs.length) + ' ជួរ')}</summary>${tbl(head, gs.slice(0, 400).map(g => [{ h: bl(esc(SUPK[g.kind][0]), esc(SUPK[g.kind][1])) }, g.model, g.n, g.kind.startsWith('vr_') ? g.stock + ' · Vrich ' + fmt(g.bal) : g.stock, g.price != null ? V.money(g.price) : g.pp ? [...g.pp].map(V.money).join(', ') || '0' : '0', g.cost != null ? V.money(g.cost) : '', g.want != null ? V.money(g.want) : '', g.vr || '', [g.created, g.lastin].filter(Boolean).join(' · ')]))}</details>`;
+  });
+  if (F.length) h += `<div class="row"><button id="supcsv">${bl('⬇ Download the list (CSV) for the PokPok person', '⬇ ទាញយកបញ្ជី (CSV) សម្រាប់អ្នក PokPok')}</button></div>`;
+  return h;
+}
+function supCsv() {
+  const P = SL.pchk || null, F = supplyFindings(P, P ? P.items : (SL.pokOnline || null), SL.vchk || null);
+  csvDownload('price-supply-check-' + V.today() + '.csv', ['Problem', 'Level', 'Model', 'Code', 'Name', 'Attributes', 'Stock', 'Price', 'Supply now', 'Supply should be', 'Vrich price', 'Created', 'Last stock in'],
+    F.map(x => { const it = x.it || {}; return [SUPK[x.kind][0], x.lvl, x.model, it.code || '', it.name || '', it.attrs || '', it.code ? it.qty : x.stock, it.code ? (it.price ?? 0) : (x.pp ? [...x.pp].join(' ') : ''), it.cost ?? '', x.want ?? '', x.vr || '', it.created || '', it.lastin || '']; }));
+}
+function drawSupplyCheck() { const el = $('supchk'); if (!el) return; el.innerHTML = supplyHTML(); if ($('supcsv')) $('supcsv').onclick = supCsv; }
+drawSupplyCheck();
+// one line in box 1 / box 3 pointing to the check below
+function supPointer() {
+  const P = SL.pchk || null, F = supplyFindings(P, P ? P.items : (SL.pokOnline || null), SL.vchk || null), nb = F.filter(x => x.lvl === 'bad').length, nw = F.filter(x => x.lvl === 'warn').length;
+  if (!P && !SL.pokOnline) return box('warn', `<a href="#supcard">${bi('🧮 Price &amp; supply check: no PokPok list to compare with yet', '🧮 ពិនិត្យតម្លៃ៖ មិនទាន់មានបញ្ជី PokPok សម្រាប់ធៀប')}</a>`);
+  return box(nb ? 'bad' : nw ? 'warn' : 'ok', `<a href="#supcard">${bi(nb + nw ? `🧮 Price &amp; supply check: ${fmt(nb)} to fix, ${fmt(nw)} look off (see below)` : '🧮 Price &amp; supply check: all right', nb + nw ? `🧮 ពិនិត្យតម្លៃ៖ ត្រូវកែ ${fmt(nb)} · គួរពិនិត្យ ${fmt(nw)} (មើលខាងក្រោម)` : '🧮 ពិនិត្យតម្លៃ៖ ត្រឹមត្រូវ')}</a>`);
+}
+
 $('f-pok').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   progress('pok', 'Reading ' + f.name + ' …\nកំពុងអានឯកសារ ' + f.name + ' …');
@@ -1054,7 +1195,8 @@ $('f-pok').onchange = async e => {
     const D = diffPok(prev ? prev.records : [], A.recs);
     let fixed = null;
     if (ST.report && ST.report.problems && ST.report.problems.length) { const lines = linesFromProblems(ST.report.problems), R = readiness(lines, A.recs); fixed = { before: lines.length, still: R.problems.length, R }; }
-    SL.pok = { f, A, D, prev, fixed, partial }; drawPokSummary();
+    SL.pchk = supplyCheckPok(rows); SL.pchkName = f.name;      // 🧮 price & supply check (read-only)
+    SL.pok = { f, A, D, prev, fixed, partial }; drawPokSummary(); drawSupplyCheck();
   } catch (err) { slotMsg('pok', await fileErr(f, err)); }
 };
 function diffPok(oldR, newR) {
@@ -1081,6 +1223,7 @@ function drawPokSummary() {
   if (D.priced.length) h += `<details><summary>${bl(D.priced.length + ' price change(s)', D.priced.length + ' ប្តូរតម្លៃ')}</summary>${tbl([['Code', 'កូដ'], ['Item', 'ទំនិញ'], ['Was', 'មុន'], ['Now', 'ឥឡូវ']], D.priced.slice(0, 300).map(([p, r]) => [r[0], r[2] + ' ' + r[3], V.money(V.price(p[5])), V.money(V.price(r[5]))]))}</details>`;
   if (shrink) h += msg('bad', 'Blocked — this file looks incomplete', 'មិនអនុញ្ញាត — ឯកសារនេះហាក់ដូចជាមិនពេញលេញ', bi(`The list online has ${fmt(pc)} items and this file only ${fmt(n)} (more than 50% fewer). Export the full list again.`, `បញ្ជីនៅលើប្រព័ន្ធមាន ${fmt(pc)} មុខ តែឯកសារនេះមានតែ ${fmt(n)} មុខ (តិចជាង 50%)។ សូម Export បញ្ជីទាំងអស់ម្តងទៀត។`));
   else if (D.risky.length) h += msg('bad', `${D.risky.length} barcode(s) would now mean a different product`, `បាកូដ ${D.risky.length} នឹងក្លាយជាទំនិញផ្សេង`, bi('Check each one, then tick the box to allow the upload.', 'សូមពិនិត្យម្តងមួយៗ រួចធីកប្រអប់ខាងក្រោម ដើម្បីអាចបញ្ចូលបាន។') + tbl([['Item', 'ទំនិញ'], ['What', 'អ្វី'], ['Was', 'មុន'], ['Now', 'ឥឡូវ']], D.risky.slice(0, 200).map(x => [x.code, x.why, x.was, x.now])) + `<label class="chk"><input type="checkbox" id="pokrisk"> ${bi('I checked these; the new meaning is correct.', 'ខ្ញុំបានពិនិត្យហើយ ទំនិញថ្មីនេះត្រឹមត្រូវ។')}</label>`);
+  if (SL.pchk) h += supPointer();      // 🧮
   if (!shrink && (A.hasCostColumn || !(partial && !D.added.length && !D.changed.length && !D.priced.length))) h += step2() + (partial ? upBtn('pokgo', 'add / update ' + fmt(D.added.length + D.changed.length + D.priced.length) + ' item(s)', 'បន្ថែម / កែ ' + fmt(D.added.length + D.changed.length + D.priced.length) + ' មុខ', D.risky.length ? ' disabled' : '') : upBtn('pokgo', fmt(n) + ' items', fmt(n) + ' មុខទំនិញ', D.risky.length ? ' disabled' : ''));
   slotMsg('pok', h);
   if ($('pokrisk')) $('pokrisk').onchange = e => { $('pokgo').disabled = !e.target.checked; };
@@ -1145,6 +1288,9 @@ $('f-ord').onchange = async e => {
     dates.forEach(d => Object.keys(idx[d].o || {}).forEach(id => { if (!A.orders[id] && idx[d].o[id].st !== 'c') gone.push([d, id]); }));
     let pokRecs = null; try { const c = await currentCatalog('pok'); pokRecs = c && c.records; } catch (err) {}
     const R = pokRecs ? readiness(linesOf(A.orders), pokRecs) : null;
+    // 🧮 price & supply check: Vrich prices from sheet 2 of this file, PokPok prices from the list online (read-only)
+    try { SL.vchk = vrichPrices((await readRows(f, 1)).rows) || false; } catch (err) { SL.vchk = false; }
+    SL.vchkName = f.name; SL.pokOnline = pokRecs ? pokRecs.map(r => ({ code: r[0], model: supModel(r[2]), name: r[2], attrs: r[3], qty: r[4] || 0, price: V.price(r[5]) })) : null;
     const P = profOrders(rows);
     SL.ord = { f, A, dates, idx, nw, ch, pr, same, gone, R, P };
     let h = `<div class="mut">📅 ${bl('Order date(s):', 'ថ្ងៃការកុម្ម៉ង់៖')} <b>${dates.map(esc).join(', ')}</b></div><div class="sum">${cell(ids.length, 'orders\nការកុម្ម៉ង់')}${cell(A.lines, 'item lines\nជួរទំនិញ')}${cell(nw.length, 'new\nថ្មី', nw.length ? 'ok' : '')}${cell(ch.length, 'changed\nបានប្តូរ', ch.length ? 'warn' : '')}${pr.length ? cell(pr.length, 'price added / changed\nបន្ថែម / ប្តូរតម្លៃ') : ''}${cell(same.length, 'unchanged (no write)\nដូចមុន (មិនបញ្ចូលទៀត)')}</div>`;
@@ -1155,10 +1301,11 @@ $('f-ord').onchange = async e => {
     if (A.noDate) h += msg('warn', `${A.noDate} order(s) had no readable date`, `${A.noDate} ការកុម្ម៉ង់គ្មានកាលបរិច្ឆេទអានបាន`, bi('They were filed under today.', 'ត្រូវបានដាក់ជាថ្ងៃនេះ។'));
     if (ch.length) h += `<details><summary>${bl(ch.length + ' changed order(s) — phones will ask staff to re-check them', ch.length + ' ការកុម្ម៉ង់បានប្តូរ — ទូរស័ព្ទនឹងប្រាប់បុគ្គលិកឱ្យពិនិត្យម្តងទៀត')}</summary><div class="mut">${ch.slice(0, 200).map(esc).join(', ')}${ch.length > 200 ? ' …' : ''}</div></details>`;
     if (gone.length) h += msg('warn', `${gone.length} order(s) uploaded earlier are not in this file`, `${gone.length} ការកុម្ម៉ង់ដែលបានបញ្ចូលពីមុន មិនមានក្នុងឯកសារនេះទេ`, `${bl('Dates:', 'ថ្ងៃ៖')} ${dates.map(esc).join(', ')}<label class="chk"><input type="checkbox" id="ordcancel"> ${bi('Mark them as <b>cancelled</b> (phones will say "don\'t pack"). Leave unticked if this export was filtered.', 'ដាក់ថា <b>បានលុបចោល</b> (ទូរស័ព្ទនឹងប្រាប់ថា «កុំវេចខ្ចប់»)។ កុំធីក បើឯកសារនេះ Export តែមួយផ្នែក។')}</label><div class="mut" style="margin-top:4px">${gone.slice(0, 60).map(x => esc(x[1])).join(', ')}${gone.length > 60 ? ' …' : ''}</div>`);
+    h += supPointer();      // 🧮
     h += profBox(P);
     h += step2() + upBtn('ogo', fmt(nw.length + ch.length + pr.length) + ' order(s)', fmt(nw.length + ch.length + pr.length) + ' ការកុម្ម៉ង់');
     if (same.length) h += undoHTML(same.length, false) + `<div class="mut">${bi('Removes the orders that are online exactly as in this file (orders, daily order list and the "Orders that can\'t scan" list). Orders that were scanned keep their scan log and issues.', 'លុបការកុម្ម៉ង់ដែលដូចឯកសារនេះទាំងស្រុងចេញពីប្រព័ន្ធ។ ការកុម្ម៉ង់ដែលបានស្កេនហើយ នៅរក្សាកំណត់ត្រាស្កេនដដែល។')}</div>`;
-    slotMsg('ord', h); $('ogo').onclick = uploadOrders; if ($('oundo')) $('oundo').onclick = undoOrders; pickEnable();
+    slotMsg('ord', h); $('ogo').onclick = uploadOrders; if ($('oundo')) $('oundo').onclick = undoOrders; pickEnable(); drawSupplyCheck();
   } catch (err) { slotMsg('ord', await fileErr(f, { message: nice(err) })); }
 };
 // undo a wrong upload: remove the orders of this file that are online unchanged (same signature = they came from this file)
@@ -1653,12 +1800,12 @@ async function closeIssues(ids, resolution, note) {
   await store.batch(ids.map(id => ({ op: 'set', col: COL.issues, id, data, merge: true })));
 }
 $('mapgo').onclick = () => drawMap();
-['ready', 'cat', 'iss', 'staff'].forEach(k => { $('t-' + k).onclick = () => { ['ready', 'cat', 'iss', 'staff'].forEach(x => { $('t-' + x).classList.toggle('on', x === k); $('p-' + x).classList.toggle('hide', x !== k); }); if (k === 'cat') drawCat(); if (k === 'iss') drawIssues(); }; });
+['ready', 'cat', 'iss', 'staff', 'bill'].forEach(k => { $('t-' + k).onclick = () => { ['ready', 'cat', 'iss', 'staff', 'bill'].forEach(x => { $('t-' + x).classList.toggle('on', x === k); $('p-' + x).classList.toggle('hide', x !== k); }); if (k === 'cat') drawCat(); if (k === 'iss') drawIssues(); }; });
 
 /* ---------- staff accuracy (from the per-order scan logs) ---------- */
 async function staffStats(d) {
   if (d < V.today()) { const s = await store.get(COL.meta, 'stats_' + d); if (s && s.per && s.v === 3) return s; }
-  const L = await store.query(COL.log, [['d', '==', d]]), per = {};
+  const L = (await store.query(COL.log, [['d', '==', d]])).filter(x => x.data.kind !== 'shift'), per = {};   // 3 Dec 2026: skip Bill Check shift records (sv2_log/shift_bill_*), they are not orders
   const P = k => per[k] = per[k] || { orders: 0, complete: 0, hold: 0, short: 0, ok: 0, wrong: 0, dup: 0, unk: 0, chk: 0, ovr: 0, loose: 0, quirk: 0, won: 0, lost: 0, disputes: 0, qok: 0, qstaff: 0, qwait: 0, qfree: 0, qwon: 0 };
   L.forEach(({ data: x }) => {
     const p = P(x.staff || '(no name)');
@@ -1746,6 +1893,127 @@ $('xgo').onclick = async () => {
     $('xmgr').onclick = () => csvDownload('scans-through-manager-' + name + '.csv', XHEAD, T.map(r => r.row));
   } catch (e) { $('xinfo').textContent = ''; $('xres').innerHTML = box('bad', esc(nice(e))); }
 };
+
+/* ---------- 🧾 Bill Check shifts (3 Dec 2026) ----------
+ * The SUNMI Bill Check page (bill.html) sends one record per shift with Submit shift: sv2_log/shift_bill_<device>_<start>,
+ * kind 'shift', app 'bill', ords = the finished bills, z = the full bill list (gzipped JSON). Read-only here.
+ * One query (kind == 'shift') reads every shift record still kept (35 days, 1–2 a day); kept in memory until Load is pressed again. */
+const BFLAG = { noprice: ['$0 in PokPok', 'PokPok គ្មានតម្លៃ ($0)'], price: ['PokPok price ≠ Vrich', 'តម្លៃ PokPok ≠ Vrich'], extra: ['extra / wrong item scanned', 'ស្កេនទំនិញលើស / ខុស'], more: ['more than packed', 'លើសពីចំនួនបានវេចខ្ចប់'], sv: ['not complete in Scan Verify', 'មិនទាន់ចប់ក្នុង Scan Verify'], again: ['billed again', 'គិតលុយម្តងទៀត'], unfinished: ['left unfinished', 'ទុកមិនទាន់ចប់'], check: ['checked by eye', 'ពិនិត្យដោយភ្នែក'] };
+const BFLAG_ORDER = ['sv', 'extra', 'more', 'noprice', 'price', 'again', 'unfinished', 'check'];
+const bflagTxt = f => (BFLAG[f] || [f])[0];
+const bflag = f => { const t = BFLAG[f] || [f, f]; return `<span class="bflag${f === 'price' || f === 'check' ? ' a' : ''}">${bl(esc(t[0]), esc(t[1]))}</span>`; };
+const m2 = n => n == null || n === '' || isNaN(n) ? '' : (Math.round(n * 100) / 100).toFixed(2);
+const hm = iso => String(iso || '').slice(11, 16);
+const SV_TXT = { complete: 'complete', short: 'shipped short', open: 'not finished', none: 'not scanned', unknown: '?' };
+const BS = { all: null, shown: [] };
+async function billShifts(force) {
+  if (BS.all && !force) return BS.all;
+  const L = await store.query(COL.log, [['kind', '==', 'shift']]);
+  BS.all = L.map(x => x.data).filter(x => x && x.app === 'bill').map(x => {
+    let bills = []; try { bills = x.z ? V.unpack(store.bytes(x.z)) : []; } catch (e) { console.warn('bill shift unpack', e); }
+    return Object.assign({}, x, { z: null, bills: Array.isArray(bills) ? bills : [] });
+  }).sort((a, b) => String(a.from).localeCompare(String(b.from)));
+  return BS.all;
+}
+const billNotes = b => {
+  const out = [];
+  (b.missing || []).forEach(([t, n]) => out.push('missing ' + t + (n > 1 ? ' ×' + n : '')));
+  (b.extras || []).forEach(([c, why, del]) => out.push('scanned ' + c + (why ? ' (' + why + ')' : '') + (del ? ' → deleted in PokPok' : ' → NOT deleted')));
+  if (b.vrich != null && b.total != null && Math.abs(b.vrich - b.total) > 0.005) out.push('PokPok ' + m2(b.total) + ' vs Vrich ' + m2(b.vrich));
+  return out.join(' · ');
+};
+const billRow = b => [{ h: esc(V.when(b.end || b.start)) }, { h: '<b>#' + esc(b.order) + '</b>' }, b.fb || '', b.staff || '', b.pcs || 0, { h: m2(b.total) }, { h: m2(b.vrich) }, SV_TXT[b.sv] || b.sv || '', { h: (b.flags || []).map(bflag).join('') || '<span class="bflag g">OK</span>' }, billNotes(b)];
+const BILL_HEAD = [['Time', 'ម៉ោង'], ['Order', 'ការកុម្ម៉ង់'], ['Customer', 'អតិថិជន'], ['Staff', 'បុគ្គលិក'], ['Pcs', 'ចំនួន'], ['$ PokPok', '$ PokPok'], ['$ Vrich', '$ Vrich'], ['Scan Verify', 'Scan Verify'], ['Problems', 'បញ្ហា'], ['Notes', 'កំណត់ចំណាំ']];
+const BCSV_HEAD = ['Shift date', 'Shift from', 'Shift to', 'SUNMI', 'Late', 'Order', 'Customer', 'Staff', 'Bill start', 'Bill end', 'Pieces', 'PokPok total', 'Vrich total', 'Scan Verify', 'Left unfinished', 'Problems', 'Notes', 'Lines'];
+$('bfrom').value = V.dayShift(V.today(), -6); $('bto').value = V.today();
+function bRange() {
+  const from = $('bfrom').value, to = $('bto').value || from;
+  if (!from || to < from) { say('binfo', 'Choose the dates', 'សូមជ្រើសរើសថ្ងៃ'); return null; }
+  if (V.dayShift(from, 31) <= to) { say('binfo', 'At most 31 days at a time', 'អតិបរមា 31 ថ្ងៃក្នុងមួយលើក'); return null; }
+  return { from, to };
+}
+$('bgo').onclick = () => drawBills(true);
+async function drawBills(force) {
+  const R = bRange(); if (!R) return;
+  say('binfo', 'Loading…', 'កំពុងផ្ទុក…'); $('bres').innerHTML = '';
+  try {
+    const all = await billShifts(force), S = all.filter(s => (s.d || '') >= R.from && (s.d || '') <= R.to);
+    BS.shown = S;
+    say('binfo', fmt(all.length) + ' shift record(s) read', 'បានអាន ' + fmt(all.length) + ' កំណត់ត្រាវេន');
+    if (!S.length) { $('bres').innerHTML = box('warn', bl('No Bill Check shift was submitted for these dates.', 'មិនមានវេន Bill Check ដែលបានដាក់ជូនសម្រាប់ថ្ងៃទាំងនេះទេ។')); return; }
+    const B = S.flatMap(s => s.bills.map(b => Object.assign({ shift: s }, b))), done = B.filter(b => !b.unfinished), bad = B.filter(b => (b.flags || []).length);
+    const sum = (L, k) => L.reduce((a, b) => a + (+b[k] || 0), 0), late = S.filter(s => s.late).length;
+    let h = `<div class="sum">${cell(S.length, 'shift(s)\nវេន')}${cell(done.length, 'bills\nវិក្កយបត្រ', 'ok')}${cell(sum(done, 'pcs'), 'pieces\nចំនួនទំនិញ')}${cell('$' + m2(sum(done, 'total')), 'PokPok total (expected)\nសរុប PokPok (រំពឹងទុក)')}${cell(bad.length, 'bills with problems\nវិក្កយបត្រមានបញ្ហា', bad.length ? 'bad' : 'ok')}${cell(B.length - done.length, 'left unfinished\nទុកមិនទាន់ចប់', B.length - done.length ? 'warn' : 'ok')}${cell(late, 'sent late\nផ្ញើយឺត', late ? 'warn' : 'ok')}</div>`;
+    h += `<div class="row"><button class="pri" id="bcsv">${bl('⬇ All ' + fmt(B.length) + ' bills (CSV)', '⬇ វិក្កយបត្រទាំង ' + fmt(B.length) + ' (CSV)')}</button></div>`;
+    // shifts
+    h += '<h3>' + bl('Shifts', 'វេន') + '</h3>' + tbl([['Date', 'ថ្ងៃ'], ['Time', 'ម៉ោង'], ['SUNMI', 'SUNMI'], ['Staff', 'បុគ្គលិក'], ['Bills', 'វិក្កយបត្រ'], ['Pcs', 'ចំនួន'], ['$', '$'], ['Problems', 'បញ្ហា'], ['Unfinished', 'មិនទាន់ចប់'], ['Sent', 'ផ្ញើ'], ['', '']],
+      S.slice().reverse().map(s => { const i = S.indexOf(s); return [s.d || '', hm(s.from) + ' → ' + hm(s.to), s.device || '', s.staff || '', s.n - (s.unf || 0), s.pcs || 0, { h: m2(s.val) }, s.bad ? { h: '<b style="color:#b91c1c">' + fmt(s.bad) + '</b>' } : 0, s.unf || 0,
+        { h: esc(V.when(s.sentAt || '')) + (s.late ? ' <span class="bflag a">' + bl('late', 'យឺត') + '</span>' + (s.lateBy ? ' <span class="mut">by ' + esc(s.lateBy) + '</span>' : '') : '') + (s.by ? ' <span class="mut">by ' + esc(s.by) + '</span>' : '') },
+        { h: `<button data-bshift="${i}">${bl('View', 'មើល')}</button>` }]; }));
+    h += '<div id="bshiftdet"></div>';
+    // per staff
+    const per = {}; B.forEach(b => { const p = per[b.staff || '(no name)'] = per[b.staff || '(no name)'] || { bills: 0, bad: 0, f: {} }; if (!b.unfinished) p.bills++; if ((b.flags || []).length) p.bad++; (b.flags || []).forEach(f => { p.f[f] = (p.f[f] || 0) + 1; }); });
+    const used = BFLAG_ORDER.filter(f => B.some(b => (b.flags || []).includes(f)));
+    h += '<h3>' + bl('Per staff', 'តាមបុគ្គលិក') + '</h3>' + tbl([['Staff', 'បុគ្គលិក'], ['Bills', 'វិក្កយបត្រ'], ['With problems', 'មានបញ្ហា'], ...used.map(f => BFLAG[f])],
+      Object.keys(per).sort().map(k => [k, per[k].bills, per[k].bad ? { h: '<b style="color:#b91c1c">' + fmt(per[k].bad) + '</b>' } : 0, ...used.map(f => per[k].f[f] || 0)]));
+    // bills with problems
+    h += '<h3>' + bl('Bills with red popups / problems', 'វិក្កយបត្រដែលមានផ្ទាំងក្រហម / បញ្ហា') + ' (' + fmt(bad.length) + ')</h3>';
+    h += bad.length ? tbl(BILL_HEAD, bad.slice().sort((a, b) => String(b.end).localeCompare(String(a.end))).map(billRow)) : box('ok', bl('✓ No bill had a problem.', '✓ គ្មានវិក្កយបត្រមានបញ្ហាទេ។'));
+    $('bres').innerHTML = h;
+    $('bres').querySelectorAll('[data-bshift]').forEach(x => x.onclick = () => {
+      const s = S[+x.dataset.bshift];
+      $('bshiftdet').innerHTML = '<h3>' + bl('Shift ' + esc(s.d) + ' ' + esc(hm(s.from)) + ' → ' + esc(hm(s.to)) + ' · ' + esc(s.device || ''), 'វេន ' + esc(s.d) + ' ' + esc(hm(s.from)) + ' → ' + esc(hm(s.to)) + ' · ' + esc(s.device || '')) + '</h3>' + tbl(BILL_HEAD, s.bills.slice().reverse().map(billRow));
+      $('bshiftdet').scrollIntoView({ block: 'nearest' });
+    });
+    $('bcsv').onclick = () => csvDownload('bill-check-' + (R.from === R.to ? R.from : R.from + '_to_' + R.to) + '.csv', BCSV_HEAD, B.map(b => { const s = b.shift; return [s.d || '', V.when(s.from), V.when(s.to), s.device || '', s.late ? 'late' : '', b.order, b.fb || '', b.staff || '', V.when(b.start), V.when(b.end), b.pcs || 0, m2(b.total), m2(b.vrich), SV_TXT[b.sv] || b.sv || '', b.unfinished ? 'YES' : '', (b.flags || []).map(bflagTxt).join(' | '), billNotes(b), (b.lines || []).map(l => l[0] + ' ' + (l[1] || '') + ' ' + (l[2] == null ? '$0' : m2(l[2]))).join(' | ')]; }));
+  } catch (e) { $('binfo').textContent = ''; $('bres').innerHTML = box('bad', esc(nice(e))); }
+}
+// a set of the orders billed in any submitted shift (finished bills only)
+const billedSet = all => { const M = new Map(); all.forEach(s => s.bills.forEach(b => { if (!b.unfinished) { const L = M.get(b.order) || []; L.push(Object.assign({ shift: s }, b)); M.set(b.order, L); } })); return M; };
+$('bpack').onclick = async () => {
+  const R = bRange(); if (!R) return;
+  say('bpackinfo', 'Loading…', 'កំពុងផ្ទុក…'); $('bpackres').innerHTML = '';
+  try {
+    const [all, L] = await Promise.all([billShifts(false), store.query(COL.log, [['d', '>=', R.from], ['d', '<=', R.to]])]);
+    const billed = billedSet(all), packed = new Map();
+    L.forEach(({ data: x }) => { if (!x || x.kind === 'shift' || !x.order) return; if (!['complete', 'short', 'after-complete'].includes(x.result)) return; const p = packed.get(x.order); if (!p || String(x.end) > String(p.end)) packed.set(x.order, x); });
+    const miss = [...packed.values()].filter(x => !billed.has(String(x.order))).sort((a, b) => String(a.end).localeCompare(String(b.end)));
+    say('bpackinfo', fmt(L.length) + ' scan session(s) read · ' + fmt(packed.size) + ' order(s) packed · ' + fmt(packed.size - miss.length) + ' billed', 'បានអាន ' + fmt(L.length) + ' វគ្គស្កេន · ' + fmt(packed.size) + ' ការកុម្ម៉ង់បានវេចខ្ចប់ · ' + fmt(packed.size - miss.length) + ' បានគិតលុយ');
+    $('bpackres').innerHTML = !packed.size ? box('warn', bl('Scan Verify finished no order on these dates.', 'Scan Verify មិនបានបញ្ចប់ការកុម្ម៉ង់ណាមួយក្នុងថ្ងៃទាំងនេះទេ។'))
+      : !miss.length ? box('ok', bl('✓ Every order packed on these dates has a bill in a submitted shift.', '✓ ការកុម្ម៉ង់ទាំងអស់ដែលបានវេចខ្ចប់មានវិក្កយបត្រក្នុងវេនដែលបានដាក់ជូន។'))
+      : box('bad', bl(fmt(miss.length) + ' packed order(s) with no bill — check them in PokPok', fmt(miss.length) + ' ការកុម្ម៉ង់បានវេចខ្ចប់ តែគ្មានវិក្កយបត្រ — សូមពិនិត្យក្នុង PokPok')) +
+        tbl([['Order', 'ការកុម្ម៉ង់'], ['Packed', 'បានវេចខ្ចប់'], ['Staff', 'បុគ្គលិក'], ['Scan Verify', 'Scan Verify']], miss.map(x => [{ h: '<b>#' + esc(x.order) + '</b>' }, V.when(x.end || x.start), x.staff || '', SV_TXT[x.result] || (x.result === 'after-complete' ? 'complete' : x.result)]));
+  } catch (e) { $('bpackinfo').textContent = ''; $('bpackres').innerHTML = box('bad', esc(nice(e))); }
+};
+// one order, start to end: Vrich order → Scan Verify → Bill Check
+$('btrail').onclick = async () => {
+  const no = String($('btrailno').value || '').replace(/\D/g, ''); if (!no) { say('btrailinfo', 'Type an order no.', 'សូមវាយលេខការកុម្ម៉ង់'); return; }
+  say('btrailinfo', 'Loading…', 'កំពុងផ្ទុក…'); $('btrailres').innerHTML = '';
+  try {
+    const [o, L, all] = await Promise.all([store.get(COL.orders, no), store.query(COL.log, [['order', '==', no]]), billShifts(false)]);
+    const ses = L.map(x => x.data).filter(x => x && x.kind !== 'shift').sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const bills = (billedSet(all).get(no) || []).concat(all.flatMap(s => s.bills.filter(b => b.unfinished && b.order === no).map(b => Object.assign({ shift: s }, b))));
+    say('btrailinfo', '', '');
+    const step = (ok, en, km, body) => `<div><b class="t">${ok === true ? '✅' : ok === false ? '❌' : '⚠️'} ${bl(en, km)}</b>${body || ''}</div>`;
+    let h = '<div class="trail">';
+    if (!o) h += step(false, '1 · Vrich order #' + esc(no) + ': not found online', '1 · ការកុម្ម៉ង់ Vrich #' + esc(no) + '៖ រកមិនឃើញ', '<div class="mut">' + bl('Not uploaded in box 3, or older than ' + V.KEEP_DAYS + ' days.', 'មិនបានបញ្ចូលក្នុងប្រអប់ 3 ឬចាស់ជាង ' + V.KEEP_DAYS + ' ថ្ងៃ។') + '</div>');
+    else {
+      const f = o.finance || {}, n = (o.items || []).reduce((a, i) => a + (+i.qty || 0), 0);
+      h += step(o.st === 'c' ? false : true, '1 · Vrich order #' + esc(no) + (o.st === 'c' ? ' · CANCELLED' : ''), '1 · ការកុម្ម៉ង់ Vrich #' + esc(no) + (o.st === 'c' ? ' · បានលុបចោល' : ''),
+        `<div class="mut">${esc(o.d || '')} · ${esc(o.fb || o.user || '')} · ${fmt(n)} pc(s)${f.customerTotal != null ? ' · $' + m2(f.customerTotal) : ''}</div><div class="mut">${(o.items || []).map(i => esc(i.code + ' ' + (i.desc || '') + ' ×' + i.qty)).join(' · ')}</div>`);
+    }
+    h += step(null, '2 · Paid / label printed: not saved yet', '2 · បង់ប្រាក់ / បោះពុម្ពស្លាក៖ មិនទាន់រក្សាទុក', '<div class="mut">' + bl('Box 3 doesn\'t keep Vrich\'s Transferred / Printed columns yet.', 'ប្រអប់ 3 មិនទាន់រក្សាទុកជួរ Transferred / Printed របស់ Vrich នៅឡើយ។') + '</div>');
+    const last = ses[ses.length - 1], packedOk = ses.some(x => ['complete', 'short', 'after-complete'].includes(x.result));
+    h += step(packedOk ? true : false, '3 · Scan Verify: ' + (ses.length ? (packedOk ? (ses.some(x => x.result === 'short') ? 'shipped short' : 'complete') : 'NOT finished') : 'NOT scanned'), '3 · Scan Verify៖ ' + (ses.length ? (packedOk ? 'បានវេចខ្ចប់' : 'មិនទាន់ចប់') : 'មិនបានស្កេន'),
+      ses.length ? '<div class="mut">' + ses.map(x => esc(V.when(x.start)) + ' → ' + esc(hm(x.end)) + ' · ' + esc(x.staff || '') + ' · ' + esc(SV_TXT[x.result] || x.result || '')).join('<br>') + '</div>' : '');
+    const fin = bills.filter(b => !b.unfinished);
+    h += step(fin.length === 1 && !(fin[0].flags || []).length ? true : fin.length ? null : false, '4 · Bill Check: ' + (fin.length ? (fin.length > 1 ? 'billed ' + fin.length + ' TIMES' : 'billed') : 'no bill in a submitted shift'), '4 · Bill Check៖ ' + (fin.length ? (fin.length > 1 ? 'គិតលុយ ' + fin.length + ' ដង' : 'បានគិតលុយ') : 'គ្មានវិក្កយបត្រក្នុងវេនដែលបានដាក់ជូន'),
+      bills.length ? '<div class="mut">' + bills.map(b => esc(V.when(b.end)) + ' · ' + esc(b.staff || '') + ' · ' + fmt(b.pcs || 0) + ' pc(s) · $' + m2(b.total) + (b.unfinished ? ' · left unfinished' : '') + ' · shift ' + esc(b.shift.device || '') + ' ' + esc(b.shift.d || '') + ' ' + ((b.flags || []).map(bflag).join('') || '<span class="bflag g">OK</span>') + (billNotes(b) ? '<br>&nbsp;&nbsp;' + esc(billNotes(b)) : '')).join('<br>') + '</div>'
+        : '<div class="mut">' + bl('Billed on the PC, with Bill Check off, or the shift is not submitted yet? Check in PokPok (box 4).', 'គិតលុយលើកុំព្យូទ័រ ពេល Bill Check បិទ ឬវេនមិនទាន់ដាក់ជូន? សូមពិនិត្យក្នុង PokPok (ប្រអប់ 4)។') + '</div>');
+    $('btrailres').innerHTML = h + '</div>';
+  } catch (e) { $('btrailinfo').textContent = ''; $('btrailres').innerHTML = box('bad', esc(nice(e))); }
+};
+$('btrailno').onkeydown = e => { if (e.key === 'Enter') $('btrail').click(); };
 
 /* ---------- status ---------- */
 function drawStatus() {
